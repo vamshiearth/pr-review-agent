@@ -1,0 +1,5 @@
+
+services:
+  db: { image: pgvector/pgvector:pg16, environment: { POSTGRES_DB: pragent, POSTGRES_USER: pragent, POSTGRES_PASSWORD: pragent }, ports: ["5432:5432"] }
+  backend: { build: ./backend, environment: { DATABASE_URL: "jdbc:postgresql://db:5432/pragent", DATABASE_USERNAME: pragent, DATABASE_PASSWORD: pragent }, ports: ["8080:8080"], depends_on: [db] }
+  frontend: { build: ./frontend, ports: ["5173:80"], depends_on: [backend] }
