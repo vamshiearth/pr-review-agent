@@ -1,6 +1,6 @@
 
 package com.vamshi.pragent.api;
-import com.vamshi.pragent.domain.*; import com.vamshi.pragent.repo.Repos;
+import com.vamshi.pragent.domain.*; import com.vamshi.pragent.repo.*;
 import org.springframework.http.HttpStatus; import org.springframework.web.bind.annotation.*; import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.*;
@@ -9,9 +9,9 @@ import java.util.*;
  *  identity/profile only and does not gate these endpoints. */
 @RestController @RequestMapping("/api") @CrossOrigin(origins="*") @Transactional(readOnly=true)
 public class DashboardController {
-  private final Repos.Installations installations; private final Repos.Repositories repositories;
-  private final Repos.Jobs jobs; private final Repos.Findings findings;
-  public DashboardController(Repos.Installations i, Repos.Repositories r, Repos.Jobs j, Repos.Findings f){
+  private final InstallationRepository installations; private final RepositoryRecordRepository repositories;
+  private final ReviewJobRepository jobs; private final FindingRepository findings;
+  public DashboardController(InstallationRepository i, RepositoryRecordRepository r, ReviewJobRepository j, FindingRepository f){
     installations=i; repositories=r; jobs=j; findings=f; }
   public record FindingDto(Long id,String filePath,Integer line,String severity,String category,String message,String suggestedFix,String patternReference){}
   public record ReviewDto(Long id,String repo,String prTitle,int prNumber,String status,String scoringMode,Integer riskScore,

@@ -1,14 +1,14 @@
 
 package com.vamshi.pragent.indexing;
-import com.vamshi.pragent.domain.RepositoryRecord; import com.vamshi.pragent.repo.Repos;
+import com.vamshi.pragent.domain.RepositoryRecord; import com.vamshi.pragent.repo.*;
 import org.springframework.stereotype.Service; import java.util.*;
 /** Retrieves existing repo patterns relevant to a changed file.
  *  Fallback implementation: keyword search over indexed chunks (service /
  *  repository / transactional conventions). Output is injected into the LLM
  *  prompt and cited in findings as patternReference. */
 @Service public class PatternRetriever {
-  private final Repos.Chunks chunks;
-  public PatternRetriever(Repos.Chunks c){ chunks=c; }
+  private final RepoChunkRepository chunks;
+  public PatternRetriever(RepoChunkRepository c){ chunks=c; }
   public String contextFor(RepositoryRecord repo, String changedPath){
     List<String> keys = changedPath.contains("Controller")? List.of("@Transactional","Service","repository")
       : changedPath.contains("Service")? List.of("@Transactional","findBy","EntityManager")

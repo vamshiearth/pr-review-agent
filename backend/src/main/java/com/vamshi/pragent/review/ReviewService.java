@@ -3,7 +3,7 @@ package com.vamshi.pragent.review;
 import com.vamshi.pragent.config.AppProperties; import com.vamshi.pragent.diff.DiffParser;
 import com.vamshi.pragent.domain.*; import com.vamshi.pragent.github.GitHubClient;
 import com.vamshi.pragent.indexing.PatternRetriever; import com.vamshi.pragent.llm.LlmAdapter;
-import com.vamshi.pragent.repo.Repos; import com.vamshi.pragent.rules.*;
+import com.vamshi.pragent.repo.*; import com.vamshi.pragent.rules.*;
 import org.springframework.scheduling.annotation.Async; import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant; import java.util.*;
@@ -11,10 +11,10 @@ import java.time.Instant; import java.util.*;
  *  key is configured, otherwise the honest RULES fallback) -> store findings
  *  -> post ONE GitHub review with inline comments + risk-scored summary. */
 @Service public class ReviewService {
-  private final Repos.Jobs jobs; private final Repos.Findings findings; private final GitHubClient gh;
+  private final ReviewJobRepository jobs; private final FindingRepository findings; private final GitHubClient gh;
   private final DiffParser diff; private final RulesEngine rules; private final LlmAdapter llm;
   private final PatternRetriever patterns; private final RiskScorer scorer; private final AppProperties props;
-  public ReviewService(Repos.Jobs j, Repos.Findings f, GitHubClient g, DiffParser d, RulesEngine r,
+  public ReviewService(ReviewJobRepository j, FindingRepository f, GitHubClient g, DiffParser d, RulesEngine r,
                        LlmAdapter l, PatternRetriever p, RiskScorer s, AppProperties props){
     jobs=j; findings=f; gh=g; diff=d; rules=r; llm=l; patterns=p; scorer=s; this.props=props; }
 

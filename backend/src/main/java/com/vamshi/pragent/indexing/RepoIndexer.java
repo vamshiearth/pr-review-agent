@@ -1,6 +1,6 @@
 
 package com.vamshi.pragent.indexing;
-import com.vamshi.pragent.domain.*; import com.vamshi.pragent.github.GitHubClient; import com.vamshi.pragent.repo.Repos;
+import com.vamshi.pragent.domain.*; import com.vamshi.pragent.github.GitHubClient; import com.vamshi.pragent.repo.*;
 import org.springframework.stereotype.Service; import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets; import java.security.MessageDigest; import java.util.*; import java.util.stream.*;
 /** Repo learning, two modes (honest labelling everywhere):
@@ -10,8 +10,8 @@ import java.nio.charset.StandardCharsets; import java.security.MessageDigest; im
  *     PatternRetriever keyword-searches stored chunks sampled from the repo.
  *  Chunking here is shared by both modes. */
 @Service public class RepoIndexer {
-  private final Repos.Chunks chunks; private final GitHubClient gh;
-  public RepoIndexer(Repos.Chunks c, GitHubClient g){ chunks=c; gh=g; }
+  private final RepoChunkRepository chunks; private final GitHubClient gh;
+  public RepoIndexer(RepoChunkRepository c, GitHubClient g){ chunks=c; gh=g; }
   public static List<String> chunk(String content, int size){
     List<String> out=new ArrayList<>(); if(content==null) return out;
     for(int i=0;i<content.length();i+=size) out.add(content.substring(i,Math.min(content.length(),i+size))); return out; }
