@@ -1,3 +1,4 @@
+
 spring:
   application: { name: pr-review-agent }
   datasource:
@@ -6,8 +7,7 @@ spring:
     password: ${DATABASE_PASSWORD:pragent}
   jpa: { hibernate: { ddl-auto: validate }, open-in-view: false }
   flyway: { enabled: true }
-server:
-  port: ${PORT:8080}
+server: { port: ${PORT:8080} }
 pragent:
   github:
     app-id: ${GITHUB_APP_ID:}
@@ -22,3 +22,8 @@ pragent:
     enabled: ${EMBEDDING_ENABLED:false}
     model: ${EMBEDDING_MODEL:text-embedding-3-small}
   review: { max-file-chars: 12000, max-files: 50 }
+  oauth:
+    client-id: ${GITHUB_OAUTH_CLIENT_ID:}
+    client-secret: ${GITHUB_OAUTH_CLIENT_SECRET:}
+    api-base: ${OAUTH_API_BASE:https://pr-review-agent-api-0b1j.onrender.com}
+    frontend-url: ${FRONTEND_URL:https://vamshi-pr-review-agent.netlify.app}

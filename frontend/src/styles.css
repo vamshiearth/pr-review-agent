@@ -12,3 +12,35 @@
 .finding{background:#fff;border:1px solid #e7e5e4;border-radius:10px;padding:12px 16px;margin:8px 0}
 .sev.blocker{color:#b91c1c}.sev.warning{color:#b45309}.sev.nit{color:#57534e} pre{background:#1c1917;color:#fafaf9;padding:10px;border-radius:8px;overflow:auto}
 footer{margin-top:40px}
+.nav{display:flex;align-items:center;gap:20px;flex-wrap:wrap;padding:4px 0 16px;margin-bottom:24px;border-bottom:1px solid #e7e5e4}
+.wordmark{font-size:20px;font-weight:bold;color:#1c1917;text-decoration:none}
+.navlinks{display:flex;gap:16px;margin-right:auto}
+.navlinks a{color:#57534e;text-decoration:none;font-size:15px}
+.navlinks a:hover{color:#1c1917}
+.btn{display:inline-block;background:#1c1917;color:#fff;padding:10px 20px;border-radius:999px;text-decoration:none;font-size:15px;border:1px solid #1c1917;cursor:pointer}
+.btn.ghost{background:#fff;color:#1c1917}
+.btn.small{padding:6px 14px;font-size:13px}
+.authchip{display:flex;align-items:center;gap:8px;font-size:14px}
+.avatar{width:28px;height:28px;border-radius:50%}
+.linkbtn{background:none;border:none;color:#57534e;cursor:pointer;font-size:13px;text-decoration:underline;padding:0;font-family:inherit}
+.hero{padding:16px 0 8px}
+.hero h1{font-size:42px;line-height:1.15}
+.hero .sub{font-size:18px;max-width:660px}
+.ctas{display:flex;gap:12px;flex-wrap:wrap;margin:22px 0 8px}
+.features{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:16px 0}
+.fcard{background:#fff;border:1px solid #e7e5e4;border-radius:10px;padding:16px 18px}
+.fcard h3{margin:0 0 6px;font-size:17px}
+.fcard p{margin:0 0 6px;color:#57534e;font-size:14px}
+.fcard a{color:#1c1917}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin:16px 0}
+.step{background:#fff;border:1px solid #e7e5e4;border-radius:10px;padding:16px 18px}
+.step b{display:inline-block;background:#1c1917;color:#fff;border-radius:999px;width:26px;height:26px;line-height:26px;text-align:center}
+.step h3{margin:8px 0 6px;font-size:17px}
+.step p{margin:0;color:#57534e;font-size:14px}
+.modes{background:#fff;border:1px solid #e7e5e4;border-radius:10px;padding:16px 18px;margin:16px 0}
+.modes h3{margin:0 0 8px}
+.modes p{margin:0 0 8px;color:#57534e;font-size:14px}
+.stack{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0}
+.stack span{background:#e7e5e4;border-radius:999px;padding:4px 12px;font-size:13px}
+footer a{color:#57534e}
+@media (max-width:640px){ .hero h1{font-size:31px} h1{font-size:30px} .navlinks{margin-right:0} }
