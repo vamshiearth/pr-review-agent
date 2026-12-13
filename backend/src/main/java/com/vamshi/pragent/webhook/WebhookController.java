@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.*; import com.vamshi.pragent.config.AppPro
 import com.vamshi.pragent.domain.*; import com.vamshi.pragent.github.WebhookSignatureVerifier;
 import com.vamshi.pragent.repo.Repos; import com.vamshi.pragent.review.ReviewService;
 import org.springframework.http.*; import org.springframework.web.bind.annotation.*; import java.util.*;
+import org.springframework.transaction.annotation.Transactional;
 /** GitHub App webhook receiver.
  *  - Verifies X-Hub-Signature-256 against GITHUB_WEBHOOK_SECRET (401 on mismatch)
  *  - Idempotent: X-GitHub-Delivery is stored; duplicate deliveries are acked, not reprocessed
@@ -18,7 +19,7 @@ public class WebhookController {
     Repos.Deliveries d, Repos.PullRequests prs, Repos.Jobs j, ReviewService rev){
     verifier=v; props=p; installations=i; repositories=r; deliveries=d; this.prs=prs; jobs=j; review=rev; }
 
-  @PostMapping public ResponseEntity<String> receive(@RequestHeader("X-Hub-Signature-256") String sig,
+  @PostMapping @Transactional public ResponseEntity<String> receive(@RequestHeader("X-Hub-Signature-256") String sig,
       @RequestHeader("X-GitHub-Event") String event, @RequestHeader("X-GitHub-Delivery") String deliveryId,
       @RequestBody byte[] raw) throws Exception {
     if(!verifier.verify(props.github().webhookSecret(), raw, sig)) return ResponseEntity.status(401).body("bad signature");
