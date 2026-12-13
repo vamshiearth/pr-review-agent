@@ -16,9 +16,9 @@ public class RepoBeans {
   public RepoBeans(EntityManager em) { this.factory = new JpaRepositoryFactory(em); }
   @Bean public Repos.Installations installations() { return factory.getRepository(Repos.Installations.class); }
   @Bean public Repos.Repositories repositories() { return factory.getRepository(Repos.Repositories.class); }
-  @Bean public Repos.Reviews reviews() { return factory.getRepository(Repos.Reviews.class); }
+  @Bean public Repos.Deliveries deliveries() { return factory.getRepository(Repos.Deliveries.class); }
+  @Bean public Repos.PullRequests pullRequests() { return factory.getRepository(Repos.PullRequests.class); }
+  @Bean public Repos.Jobs jobs() { return factory.getRepository(Repos.Jobs.class); }
   @Bean public Repos.Findings findings() { return factory.getRepository(Repos.Findings.class); }
   @Bean public Repos.Chunks chunks() { return factory.getRepository(Repos.Chunks.class); }
-  @Bean public Repos.Deliveries deliveries() { return factory.getRepository(Repos.Deliveries.class); }
-  @Bean public Repos.Webhooks webhooks() { return factory.getRepository(Repos.Webhooks.class); }
 }
