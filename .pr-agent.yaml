@@ -1,0 +1,8 @@
+# Example custom-rules file. Target repos place this at their repo root.
+ignored_paths:
+  - "docs/**"
+  - "**/generated/**"
+severity_overrides:
+  SECURITY: BLOCKER
+disabled_checks: []
+min_severity: NIT
