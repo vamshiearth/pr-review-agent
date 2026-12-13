@@ -1,4 +1,3 @@
-
 spring:
   application: { name: pr-review-agent }
   datasource:
@@ -7,7 +6,8 @@ spring:
     password: ${DATABASE_PASSWORD:pragent}
   jpa: { hibernate: { ddl-auto: validate }, open-in-view: false }
   flyway: { enabled: true }
-server: { port: ${PORT:8080} }
+server:
+  port: ${PORT:8080}
 pragent:
   github:
     app-id: ${GITHUB_APP_ID:}
