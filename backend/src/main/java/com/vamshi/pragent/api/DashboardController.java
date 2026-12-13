@@ -1,0 +1,37 @@
+
+package com.vamshi.pragent.api;
+import com.vamshi.pragent.domain.*; import com.vamshi.pragent.repo.Repos;
+import org.springframework.http.HttpStatus; import org.springframework.web.bind.annotation.*; import org.springframework.web.server.ResponseStatusException;
+import java.util.*;
+/** Read API for the React dashboard. Auth is intentionally out of scope for
+ *  the portfolio deployment (single owner); add GitHub OAuth before any
+ *  public multi-user use — noted in README. */
+@RestController @RequestMapping("/api") @CrossOrigin(origins="*")
+public class DashboardController {
+  private final Repos.Installations installations; private final Repos.Repositories repositories;
+  private final Repos.Jobs jobs; private final Repos.Findings findings;
+  public DashboardController(Repos.Installations i, Repos.Repositories r, Repos.Jobs j, Repos.Findings f){
+    installations=i; repositories=r; jobs=j; findings=f; }
+  public record FindingDto(Long id,String filePath,Integer line,String severity,String category,String message,String suggestedFix,String patternReference){}
+  public record ReviewDto(Long id,String repo,String prTitle,int prNumber,String status,String scoringMode,Integer riskScore,
+                          String errorMessage,List<FindingDto> findings){}
+  private FindingDto toDto(Finding f){ return new FindingDto(f.id,f.filePath,f.line,f.severity.name(),f.category.name(),f.message,f.suggestedFix,f.patternReference); }
+  private ReviewDto toDto(ReviewJob j){ return new ReviewDto(j.id, j.pullRequest.repository.fullName, j.pullRequest.title, j.pullRequest.githubPrNumber,
+    j.status.name(), j.scoringMode.name(), j.riskScore, j.errorMessage, findings.findByReviewJobOrderBySeverityAscIdAsc(j).stream().map(this::toDto).toList()); }
+  @GetMapping("/health") public Map<String,String> health(){ return Map.of("status","ok","service","pr-review-agent"); }
+  @GetMapping("/installations") public List<Map<String,Object>> installations(){
+    return installations.findAll().stream().map(i->Map.<String,Object>of("id",i.id,"accountLogin",i.accountLogin,
+      "repos",repositories.findByInstallation(i).stream().map(r->r.fullName).toList())).toList(); }
+  @GetMapping("/reviews") public List<ReviewDto> reviews(@RequestParam(required=false) String severity){
+    return jobs.findAllByOrderByCreatedAtDesc().stream().map(this::toDto)
+      .filter(r->severity==null||r.findings().stream().anyMatch(f->f.severity().equalsIgnoreCase(severity))).toList(); }
+  @GetMapping("/reviews/{id}") public ReviewDto review(@PathVariable Long id){
+    return jobs.findById(id).map(this::toDto).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND)); }
+  @GetMapping("/stats") public Map<String,Object> stats(){
+    var all=jobs.findAll(); long done=all.stream().filter(j->j.status==Enums.JobStatus.DONE).count();
+    Map<String,Long> bySeverity=new LinkedHashMap<>();
+    for(var s: Enums.Severity.values()) bySeverity.put(s.name(), 0L);
+    all.forEach(j->findings.findByReviewJobOrderBySeverityAscIdAsc(j).forEach(f->bySeverity.merge(f.severity.name(),1L,Long::sum)));
+    return Map.of("totalReviews",all.size(),"completed",done,"findingsBySeverity",bySeverity,
+      "repos",repositories.count(),"installations",installations.count()); }
+}
