@@ -5,6 +5,7 @@ import com.vamshi.pragent.domain.*; import com.vamshi.pragent.github.GitHubClien
 import com.vamshi.pragent.indexing.PatternRetriever; import com.vamshi.pragent.llm.LlmAdapter;
 import com.vamshi.pragent.repo.Repos; import com.vamshi.pragent.rules.*;
 import org.springframework.scheduling.annotation.Async; import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant; import java.util.*;
 /** Async review pipeline: diff -> filter/config -> per-file engine (LLM if a
  *  key is configured, otherwise the honest RULES fallback) -> store findings
@@ -17,7 +18,7 @@ import java.time.Instant; import java.util.*;
                        LlmAdapter l, PatternRetriever p, RiskScorer s, AppProperties props){
     jobs=j; findings=f; gh=g; diff=d; rules=r; llm=l; patterns=p; scorer=s; this.props=props; }
 
-  @Async("reviewExecutor") public void runReview(Long jobId){
+  @Async("reviewExecutor") @Transactional public void runReview(Long jobId){
     ReviewJob job=jobs.findById(jobId).orElseThrow();
     job.status=Enums.JobStatus.RUNNING; job.startedAt=Instant.now();
     boolean useLlm=llm.isConfigured(); job.scoringMode= useLlm? Enums.ScoringMode.LLM : Enums.ScoringMode.RULES; jobs.save(job);
