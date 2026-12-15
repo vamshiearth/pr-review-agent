@@ -5,7 +5,14 @@ inline comments anchored to the exact changed lines, a risk-scored PR summary,
 repo-pattern context retrieved from the codebase itself, and per-repo custom
 rules — built with Java 21 / Spring Boot, PostgreSQL, and React/TypeScript.
 
-By [Vamshi Kasarla](https://vamshikasarla.netlify.app) · DealFlow · CloudPilot · Interview Coach
+By [Vamshi Kasarla](https://vamshikasarla.netlify.app) · DealFlow · CloudPilot
+
+## Live
+
+- **App:** https://vamshi-pr-review-agent.netlify.app
+- **API:** https://pr-review-agent-api-0b1j.onrender.com
+- Free-tier services sleep when idle, so the first request after a quiet
+  period can take about a minute to wake.
 
 ## How it works
 1. Install the GitHub App on a repo (see `docs/GITHUB-APP-SETUP.md`).
@@ -19,7 +26,7 @@ By [Vamshi Kasarla](https://vamshikasarla.netlify.app) · DealFlow · CloudPilot
 
 ## Review engine — honest modes
 - **LLM mode** (`LLM_API_KEY` set): per-file passes behind an `LlmAdapter` interface
-  (OpenAI-compatible adapter included; swap providers without touching review logic),
+  (the live deployment uses Google Gemini; swap providers without touching review logic),
   strict rubric: correctness, null safety, N+1, transaction boundaries, security, missing tests.
 - **RULES mode** (no key): a deterministic static-checks engine. Every surface — DB
   `scoring_mode`, PR summary, dashboard — labels these results **RULES**, never AI.
@@ -33,9 +40,8 @@ chunks, and findings cite retrieved pattern context. Both modes are labelled
 honestly in code and docs — no claim of semantic search while sampling is active.
 
 ## Dashboard
-React/TypeScript: installations & repos, review list with severity filters,
-finding detail, per-severity stats. (Single-owner read API; add GitHub OAuth
-before any public multi-user use.)
+React/TypeScript with **GitHub OAuth sign-in** (live): installations & repos,
+review list with severity filters, finding detail, per-severity stats.
 
 ## Run locally
 ```bash
@@ -51,4 +57,4 @@ config, risk scoring, chunking, plus a Spring/H2 API test. Frontend: `npm run bu
 
 ## Honesty notes
 - Findings are advisory; they do not replace human review, and review quality in LLM mode is model-dependent.
-- Not yet deployed (Netlify credits rationed until Jan 5, 2027); GitHub App registration is a manual owner step — see `LEVEL2-STATUS.md`.
+- Deployed and live (links above); the GitHub App is registered and installed on the owner's CloudPilot and DealFlow repositories.
