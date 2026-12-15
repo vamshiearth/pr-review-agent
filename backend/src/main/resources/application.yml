@@ -23,6 +23,8 @@ pragent:
     enabled: ${EMBEDDING_ENABLED:false}
     model: ${EMBEDDING_MODEL:text-embedding-3-small}
   review: { max-file-chars: 12000, max-files: 50 }
+  dashboard:
+    owner-login: ${DASHBOARD_OWNER_LOGIN:vamshiearth}
   oauth:
     client-id: ${GITHUB_OAUTH_CLIENT_ID:}
     client-secret: ${GITHUB_OAUTH_CLIENT_SECRET:}

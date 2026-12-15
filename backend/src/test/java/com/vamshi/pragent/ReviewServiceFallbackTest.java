@@ -23,7 +23,7 @@ class ReviewServiceFallbackTest {
       new AppProperties.Llm("k","https://llm.invalid/v1","model"),
       new AppProperties.Embedding(false,"m"),
       new AppProperties.Review(12000,50),
-      new AppProperties.Oauth("","","",""));
+      new AppProperties.Oauth("","","",""), null);
     return new ReviewService(jobs, findings, gh, new DiffParser(), new RulesEngine(),
       llm, patterns, new RiskScorer(), props); }
 
