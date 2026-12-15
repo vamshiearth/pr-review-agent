@@ -11,6 +11,10 @@ import org.springframework.stereotype.Component; import java.util.*; import java
     List<FileDiff> out=new ArrayList<>(); if(diff==null||diff.isBlank()) return out;
     String path=null; List<DiffLine> added=new ArrayList<>(); StringBuilder patch=new StringBuilder(); int newLine=-1;
     for(String line: diff.split("\n")){
+      // A new file section starts at "diff --git": flush the previous file so a
+      // section with no "+++ b/" line (deleted file, binary file, mode-only
+      // change) cannot bleed its lines into the previous file's patch.
+      if(line.startsWith("diff --git ")){ if(path!=null){ out.add(new FileDiff(path,List.copyOf(added),patch.toString())); path=null; added=new ArrayList<>(); patch=new StringBuilder(); newLine=-1; } continue; }
       if(line.startsWith("+++ b/")){ if(path!=null) out.add(new FileDiff(path,List.copyOf(added),patch.toString()));
         path=line.substring(6).trim(); added=new ArrayList<>(); patch=new StringBuilder(); newLine=-1; continue; }
       if(line.startsWith("+++ ")) continue;

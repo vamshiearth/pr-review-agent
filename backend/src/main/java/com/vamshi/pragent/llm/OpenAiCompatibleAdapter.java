@@ -18,8 +18,15 @@ import org.springframework.stereotype.Component; import org.springframework.web.
     Return ONLY a JSON array: [{"line":int,"severity":"BLOCKER|WARNING|NIT","category":"...",
     "message":"...","suggestedFix":"replacement code or null"}]. No prose outside JSON.
     Only flag added lines. Reference repo patterns from the context when relevant.""";
+  /** Builds the per-file prompt. The patch is truncated to the configured
+   *  max-file-chars so a huge file (vendored dump, generated code, big JSON)
+   *  cannot blow the model's context window and fail the whole review. */
+  public static String buildPrompt(String repo, DiffParser.FileDiff file, String ctx, int maxFileChars){
+    String patch=file.patch();
+    if(maxFileChars>0 && patch.length()>maxFileChars) patch=patch.substring(0,maxFileChars)+"\n... [truncated]";
+    return RUBRIC+"\nRepo: "+repo+"\nRepo pattern context:\n"+ctx+"\nDiff for "+file.path()+":\n"+patch; }
   public List<FindingDraft> reviewFile(String repo, DiffParser.FileDiff file, String ctx) throws Exception {
-    String prompt=RUBRIC+"\nRepo: "+repo+"\nRepo pattern context:\n"+ctx+"\nDiff for "+file.path()+":\n"+file.patch();
+    String prompt=buildPrompt(repo, file, ctx, props.review().maxFileChars());
     Map<String,Object> body=Map.of("model",props.llm().model(),"temperature",0.1,
       "messages",List.of(Map.of("role","user","content",prompt)));
     Map<?,?> res=RestClient.create().post().uri(props.llm().baseUrl()+"/chat/completions")

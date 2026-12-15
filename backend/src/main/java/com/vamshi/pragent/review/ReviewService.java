@@ -30,9 +30,21 @@ import java.time.Instant; import java.util.*;
       var files=diff.parse(rawDiff).stream().filter(f->diff.isReviewable(f.path())).filter(f->!cfg.isIgnored(f.path()))
         .limit(props.review().maxFiles()).toList();
       List<FindingDraft> all=new ArrayList<>();
+      boolean llmUsed=false; // did the LLM actually review at least one file?
       for(var file: files){
-        String ctx=patterns.contextFor(repo, file.path());
-        List<FindingDraft> drafts= useLlm? llm.reviewFile(repo.fullName, file, ctx) : rules.reviewFile(file, cfg);
+        String ctx; try{ ctx=patterns.contextFor(repo, file.path()); }
+        catch(Exception e){ ctx="(pattern context unavailable)"; }
+        List<FindingDraft> drafts;
+        if(useLlm){
+          try{ drafts=llm.reviewFile(repo.fullName, file, ctx); llmUsed=true; }
+          catch(Exception e){
+            // One bad file (or a Gemini quota/5xx blip) must not sink the whole
+            // review: fall back to the deterministic rules engine for this file.
+            try{ drafts=rules.reviewFile(file, cfg); }
+            catch(Exception e2){ drafts=List.of(); } }
+        } else {
+          try{ drafts=rules.reviewFile(file, cfg); }
+          catch(Exception e){ drafts=List.of(); } }
         for(var d: drafts){ if(cfg.belowMin(d.severity())) continue;
           all.add(new FindingDraft(d.filePath(), d.line(), cfg.applyOverride(d.category(), d.severity()), d.category(), d.message(), d.suggestedFix(),
             ctx.startsWith("(")? d.patternReference() : "Pattern context retrieved from "+repo.fullName+" indexed files")); } }
@@ -46,7 +58,11 @@ import java.time.Instant; import java.util.*;
         String body="**["+d.severity()+"] "+d.category()+"** — "+d.message();
         if(d.suggestedFix()!=null&&!d.suggestedFix().isBlank()) body+="\n\n```suggestion\n"+d.suggestedFix()+"\n```";
         comments.add(Map.of("path",d.filePath(),"line",d.line(),"side","RIGHT","body",body)); }
-      String summary=summary(job, all, risk, useLlm);
+      // Honest labelling: if the LLM failed on every file, this review was
+      // produced by the rules engine and must be labelled RULES, not LLM.
+      boolean effectiveLlm= useLlm && llmUsed;
+      if(useLlm && !llmUsed) job.scoringMode=Enums.ScoringMode.RULES;
+      String summary=summary(job, all, risk, effectiveLlm);
       job.githubReviewId=gh.postReview(inst, repo.fullName, pr.githubPrNumber, pr.headSha, summary, comments);
       job.status=Enums.JobStatus.DONE;
     }catch(Exception e){ job.status=Enums.JobStatus.FAILED; job.errorMessage=e.getClass().getSimpleName()+": "+e.getMessage(); }
