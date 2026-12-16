@@ -4,9 +4,10 @@ import com.vamshi.pragent.config.AppProperties; import com.vamshi.pragent.diff.D
 import com.vamshi.pragent.domain.*; import com.vamshi.pragent.github.GitHubClient;
 import com.vamshi.pragent.indexing.PatternRetriever; import com.vamshi.pragent.llm.LlmAdapter;
 import com.vamshi.pragent.repo.*; import com.vamshi.pragent.rules.*;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.scheduling.annotation.Async; import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.time.Instant; import java.util.*;
+import java.time.Instant; import java.util.*; import java.util.concurrent.*;
 /** Async review pipeline: diff -> filter/config -> per-file engine (LLM if a
  *  key is configured, otherwise the honest RULES fallback) -> store findings
  *  -> post ONE GitHub review with inline comments + risk-scored summary. */
@@ -14,9 +15,43 @@ import java.time.Instant; import java.util.*;
   private final ReviewJobRepository jobs; private final FindingRepository findings; private final GitHubClient gh;
   private final DiffParser diff; private final RulesEngine rules; private final LlmAdapter llm;
   private final PatternRetriever patterns; private final RiskScorer scorer; private final AppProperties props;
+  private final Executor fileExecutor;
   public ReviewService(ReviewJobRepository j, FindingRepository f, GitHubClient g, DiffParser d, RulesEngine r,
-                       LlmAdapter l, PatternRetriever p, RiskScorer s, AppProperties props){
-    jobs=j; findings=f; gh=g; diff=d; rules=r; llm=l; patterns=p; scorer=s; this.props=props; }
+                       LlmAdapter l, PatternRetriever p, RiskScorer s, AppProperties props,
+                       @Qualifier("fileExecutor") Executor fileExecutor){
+    jobs=j; findings=f; gh=g; diff=d; rules=r; llm=l; patterns=p; scorer=s; this.props=props;
+    this.fileExecutor=fileExecutor; }
+
+  /** Outcome of analysing one file: the post-processed drafts plus whether
+   *  the LLM (not the rules fallback) produced them. */
+  record FileOutcome(List<FindingDraft> drafts, boolean llmAnswered) {}
+
+  /** Per-file pipeline, identical semantics to the old sequential loop:
+   *  pattern context, LLM with per-file rules fallback (or rules directly),
+   *  then min-severity filter / severity overrides / pattern citation.
+   *  Runs on fileExecutor threads: touches no JPA entity state — the repo is
+   *  only read for its id by the chunk repository, and everything else is
+   *  plain values — so it is safe off the review transaction thread. */
+  FileOutcome reviewOneFile(RepositoryRecord repo, String repoFullName, DiffParser.FileDiff file,
+                            PrAgentConfig cfg, boolean useLlm){
+    String ctx; try{ ctx=patterns.contextFor(repo, file.path()); }
+    catch(Exception e){ ctx="(pattern context unavailable)"; }
+    List<FindingDraft> drafts; boolean answered=false;
+    if(useLlm){
+      try{ drafts=llm.reviewFile(repoFullName, file, ctx); answered=true; }
+      catch(Exception e){
+        // One bad file (or a Gemini quota/5xx blip) must not sink the whole
+        // review: fall back to the deterministic rules engine for this file.
+        try{ drafts=rules.reviewFile(file, cfg); }
+        catch(Exception e2){ drafts=List.of(); } }
+    } else {
+      try{ drafts=rules.reviewFile(file, cfg); }
+      catch(Exception e){ drafts=List.of(); } }
+    List<FindingDraft> out=new ArrayList<>();
+    for(var d: drafts){ if(cfg.belowMin(d.severity())) continue;
+      out.add(new FindingDraft(d.filePath(), d.line(), cfg.applyOverride(d.category(), d.severity()), d.category(), d.message(), d.suggestedFix(),
+        ctx.startsWith("(")? d.patternReference() : "Pattern context retrieved from "+repoFullName+" indexed files")); }
+    return new FileOutcome(out, answered); }
 
   @Async("reviewExecutor") @Transactional public void runReview(Long jobId){
     ReviewJob job=jobs.findById(jobId).orElseThrow();
@@ -30,24 +65,15 @@ import java.time.Instant; import java.util.*;
       var files=diff.parse(rawDiff).stream().filter(f->diff.isReviewable(f.path())).filter(f->!cfg.isIgnored(f.path()))
         .limit(props.review().maxFiles()).toList();
       List<FindingDraft> all=new ArrayList<>();
+      // Per-file analysis fans out on fileExecutor (bounded): the baseline
+      // benchmark showed the old sequential loop cost the SUM of per-file
+      // LLM latencies (~25 s x files). Futures are joined in file order, so
+      // findings keep diff order exactly as the sequential loop produced.
+      List<CompletableFuture<FileOutcome>> pending=new ArrayList<>();
+      for(var file: files)
+        pending.add(CompletableFuture.supplyAsync(()->reviewOneFile(repo, repo.fullName, file, cfg, useLlm), fileExecutor));
       boolean llmUsed=false; // did the LLM actually review at least one file?
-      for(var file: files){
-        String ctx; try{ ctx=patterns.contextFor(repo, file.path()); }
-        catch(Exception e){ ctx="(pattern context unavailable)"; }
-        List<FindingDraft> drafts;
-        if(useLlm){
-          try{ drafts=llm.reviewFile(repo.fullName, file, ctx); llmUsed=true; }
-          catch(Exception e){
-            // One bad file (or a Gemini quota/5xx blip) must not sink the whole
-            // review: fall back to the deterministic rules engine for this file.
-            try{ drafts=rules.reviewFile(file, cfg); }
-            catch(Exception e2){ drafts=List.of(); } }
-        } else {
-          try{ drafts=rules.reviewFile(file, cfg); }
-          catch(Exception e){ drafts=List.of(); } }
-        for(var d: drafts){ if(cfg.belowMin(d.severity())) continue;
-          all.add(new FindingDraft(d.filePath(), d.line(), cfg.applyOverride(d.category(), d.severity()), d.category(), d.message(), d.suggestedFix(),
-            ctx.startsWith("(")? d.patternReference() : "Pattern context retrieved from "+repo.fullName+" indexed files")); } }
+      for(var fut: pending){ FileOutcome o=fut.join(); if(o.llmAnswered()) llmUsed=true; all.addAll(o.drafts()); }
       for(var d: all){ var f=new Finding(); f.reviewJob=job; f.filePath=d.filePath(); f.line=d.line(); f.severity=d.severity();
         f.category=d.category(); f.message=d.message(); f.suggestedFix=d.suggestedFix(); f.patternReference=d.patternReference(); findings.save(f); }
       int risk=scorer.score(all); job.riskScore=risk;

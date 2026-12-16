@@ -25,7 +25,7 @@ class ReviewServiceFallbackTest {
       new AppProperties.Review(12000,50),
       new AppProperties.Oauth("","","",""), null);
     return new ReviewService(jobs, findings, gh, new DiffParser(), new RulesEngine(),
-      llm, patterns, new RiskScorer(), props); }
+      llm, patterns, new RiskScorer(), props, java.util.concurrent.Executors.newFixedThreadPool(4)); }
 
   ReviewJob jobGraph(){
     var inst=new Installation(); inst.githubInstallationId=42L; inst.accountLogin="stranger";
