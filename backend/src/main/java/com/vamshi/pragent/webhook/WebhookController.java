@@ -38,8 +38,19 @@ public class WebhookController {
   private Installation upsertInstallation(JsonNode root){
     JsonNode inst=root.path("installation"); long ghId=inst.path("id").asLong();
     var i=installations.findByGithubInstallationId(ghId).orElseGet(Installation::new);
-    i.githubInstallationId=ghId; i.accountLogin=inst.path("account").path("login").asText();
-    i.accountType=inst.path("account").path("type").asText(); installations.save(i); return i; }
+    i.githubInstallationId=ghId;
+    // Pull request deliveries can contain only installation.id. Preserve the owner
+    // used for dashboard visibility instead of overwriting it with an empty login.
+    JsonNode account=inst.path("account");
+    if (account.path("login").asText("").isBlank() && (i.accountLogin==null || i.accountLogin.isBlank()))
+      account=root.path("repository").path("owner");
+    String login=account.path("login").asText("");
+    if (!login.isBlank()) {
+      i.accountLogin=login;
+      i.accountType=account.path("type").asText(i.accountType);
+    }
+    if (i.accountLogin==null) i.accountLogin="";
+    installations.save(i); return i; }
   private RepositoryRecord upsertRepo(Installation inst, JsonNode repoNode){
     long ghId=repoNode.path("id").asLong();
     var r=repositories.findByGithubRepoId(ghId).orElseGet(RepositoryRecord::new);

@@ -16,7 +16,7 @@ public class GitHubAppAuth {
   private final RestClient http;
   private record Cached(long installationId, String token, Instant expiresAt) {}
   private volatile Cached cache;
-  public GitHubAppAuth(AppProperties props) { this.props=props; this.http=RestClient.create(); }
+  public GitHubAppAuth(AppProperties props) { this.props=props; this.http=RestClient.builder().requestFactory(GitHubClient.FACTORY).build(); }
   public PrivateKey loadPrivateKey() throws Exception {
     String pem=props.github().privateKeyPem().replace("\\n","\n")
       .replace("-----BEGIN PRIVATE KEY-----","").replace("-----END PRIVATE KEY-----","")

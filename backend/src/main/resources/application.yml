@@ -19,6 +19,12 @@ pragent:
     api-key: ${LLM_API_KEY:}
     base-url: ${LLM_BASE_URL:https://api.openai.com/v1}
     model: ${LLM_MODEL:gpt-4o-mini}
+  provider:
+    max-concurrency: ${LLM_MAX_CONCURRENCY:2}
+    requests-per-minute: ${LLM_REQUESTS_PER_MINUTE:10}
+    max-retries: ${LLM_MAX_RETRIES:2}
+    initial-backoff-ms: ${LLM_INITIAL_BACKOFF_MS:1000}
+    max-backoff-ms: ${LLM_MAX_BACKOFF_MS:30000}
   embedding:
     enabled: ${EMBEDDING_ENABLED:false}
     model: ${EMBEDDING_MODEL:text-embedding-3-small}

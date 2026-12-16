@@ -1,5 +1,8 @@
 package com.vamshi.pragent;
-import com.vamshi.pragent.config.AppProperties; import com.vamshi.pragent.diff.DiffParser;
+import com.vamshi.pragent.config.AppProperties;
+import com.vamshi.pragent.config.ProviderPolicy;
+import com.vamshi.pragent.llm.LlmReviewer;
+ import com.vamshi.pragent.diff.DiffParser;
 import com.vamshi.pragent.domain.*; import com.vamshi.pragent.github.GitHubClient;
 import com.vamshi.pragent.indexing.PatternRetriever; import com.vamshi.pragent.llm.LlmAdapter;
 import com.vamshi.pragent.repo.*; import com.vamshi.pragent.review.*; import com.vamshi.pragent.rules.*;
@@ -7,11 +10,7 @@ import org.junit.jupiter.api.Test; import org.mockito.ArgumentCaptor;
 import java.util.*; import java.util.concurrent.*; import java.util.concurrent.atomic.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
-/** Optimization (Dec 15, 2026 benchmark): per-file analysis must run in
- *  PARALLEL on the file executor. The baseline measured a review's
- *  wall-clock as the SUM of per-file LLM latencies (~25 s each, strictly
- *  sequential); this test pins the fan-out, the preserved file order of
- *  findings, and the per-file rules fallback under concurrency. */
+/** Parallel analysis must preserve order and correctly label per-file fallback. */
 class ReviewServiceParallelTest {
 
   static String diffFor(int nFiles){
@@ -31,7 +30,7 @@ class ReviewServiceParallelTest {
       new AppProperties.Review(12000,50),
       new AppProperties.Oauth("","","",""), null);
     return new ReviewService(jobs, findings, gh, new DiffParser(), new RulesEngine(),
-      llm, patterns, new RiskScorer(), props, exec); }
+      new LlmReviewer(llm, new ProviderPolicy(8, 60000, 0, 1, 2)), patterns, new RiskScorer(), props, exec); }
 
   ReviewJob jobGraph(){
     var inst=new Installation(); inst.githubInstallationId=42L; inst.accountLogin="stranger";
@@ -56,7 +55,6 @@ class ReviewServiceParallelTest {
     when(gh.fetchFileContent(anyLong(), anyString(), anyString(), anyString())).thenReturn(null);
     when(gh.fetchDiff(anyLong(), anyString(), anyInt())).thenReturn(diffFor(6));
     when(gh.postReview(anyLong(), anyString(), anyInt(), anyString(), anyString(), anyList())).thenReturn(101L);
-    when(patterns.contextFor(any(), anyString())).thenReturn("(none)");
 
     ExecutorService pool=Executors.newFixedThreadPool(6);
     long t0=System.nanoTime();
@@ -87,12 +85,19 @@ class ReviewServiceParallelTest {
     when(gh.fetchFileContent(anyLong(), anyString(), anyString(), anyString())).thenReturn(null);
     when(gh.fetchDiff(anyLong(), anyString(), anyInt())).thenReturn(diffFor(3));
     when(gh.postReview(anyLong(), anyString(), anyInt(), anyString(), anyString(), anyList())).thenReturn(102L);
-    when(patterns.contextFor(any(), anyString())).thenReturn("(none)");
 
     ExecutorService pool=Executors.newFixedThreadPool(3);
     service(flakyLlm, jobs, findings, gh, patterns, pool).runReview(1L); pool.shutdown();
 
     assertEquals(Enums.JobStatus.DONE, job.status);
-    assertEquals(Enums.ScoringMode.LLM, job.scoringMode); // F1/F3 answered by the LLM
-    verify(findings, atLeast(2)).save(any(Finding.class)); }
+    assertEquals(Enums.ScoringMode.MIXED, job.scoringMode); // F1/F3 answered by the LLM
+    verify(findings).saveAll(argThat(items -> ((List<?>) items).size() >= 2));
+    assertEquals(2,job.trace.coverage().llmFiles());
+    assertEquals(1,job.trace.coverage().fallbackFiles());
+    assertEquals(67,job.trace.coverage().percent());
+    assertEquals("src/F2.java",job.trace.files().get(1).path());
+    assertEquals(Enums.ScoringMode.RULES,job.trace.files().get(1).engine());
+    verify(gh).postReview(anyLong(),anyString(),anyInt(),anyString(),contains("2/3 files (67%)"),anyList());
+    verify(patterns,times(1)).hasPatterns(any());
+    verify(patterns,never()).contextFor(any(),anyString()); }
 }

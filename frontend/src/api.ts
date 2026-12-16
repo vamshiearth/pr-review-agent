@@ -1,5 +1,22 @@
 export interface Finding { id:number; filePath:string; line:number|null; severity:string; category:string; message:string; suggestedFix:string|null; patternReference:string|null }
-export interface Review { id:number; repo:string; prTitle:string; prNumber:number; status:string; scoringMode:string; riskScore:number|null; errorMessage:string|null; findings:Finding[] }
+export type Engine = 'LLM' | 'RULES';
+export interface Coverage {
+  reviewedFiles:number; llmFiles:number; rulesFiles:number; fallbackFiles:number;
+  percent:number|null; attempts:number; retries:number;
+}
+export interface FileResult {
+  path:string; engine:Engine; attempts:number; elapsedMs:number; providerMs:number;
+  httpStatus:number|null; failure:string|null;
+}
+export interface ReviewTrace {
+  llmConfigured:boolean; eligibleFiles:number|null; files:FileResult[];
+  timingsMs:Record<string, number>;
+}
+export interface Review {
+  id:number; repo:string; prTitle:string; prNumber:number; status:string;
+  scoringMode:Engine|'MIXED'; riskScore:number|null; errorMessage:string|null;
+  findings:Finding[]; coverage?:Coverage|null; trace?:ReviewTrace|null;
+}
 export interface Stats { totalReviews:number; completed:number; repos:number; installations:number; findingsBySeverity:Record<string,number> }
 export interface Installation { id:number; accountLogin:string; repos:string[] }
 export interface Me { login:string; name:string; avatarUrl:string }
