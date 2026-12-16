@@ -52,6 +52,26 @@ class DashboardScopingTest {
   void user(Long ghId, String login, String token){
     var u = new AppUser(); u.githubId = ghId; u.login = login; u.sessionToken = token; users.save(u); }
 
+  @Test void mixedTraceRoundTripsWithTheSameAccessRulesAsFindings() throws Exception {
+    var owner = jobs.findById(ownerJobId).orElseThrow();
+    owner.scoringMode = Enums.ScoringMode.MIXED;
+    owner.trace = new ReviewTrace(true, 2, java.util.List.of(
+      new ReviewTrace.FileResult("src/A.java", Enums.ScoringMode.LLM, 1, 202, 200, null, null),
+      new ReviewTrace.FileResult("src/B.java", Enums.ScoringMode.RULES, 3, 301, 100, 429, "HTTP_ERROR")),
+      java.util.Map.of("analysis", 301L, "total", 411L));
+    jobs.saveAndFlush(owner);
+    mvc.perform(get("/api/reviews/" + ownerJobId)).andExpect(status().isOk())
+      .andExpect(jsonPath("$.scoringMode").value("MIXED"))
+      .andExpect(jsonPath("$.coverage.percent").value(50))
+      .andExpect(jsonPath("$.coverage.retries").value(2))
+      .andExpect(jsonPath("$.trace.files[1].httpStatus").value(429))
+      .andExpect(jsonPath("$.trace.timingsMs.total").value(411));
+    mvc.perform(get("/api/reviews").header("Authorization", "Bearer tok-stranger"))
+      .andExpect(jsonPath("$[0].coverage").value(nullValue()))
+      .andExpect(jsonPath("$[0].trace").value(nullValue()))
+      .andExpect(content().string(not(containsString("src/B.java"))));
+  }
+
   @Test void anonymousSeesOnlyOwnerInstallations() throws Exception {
     mvc.perform(get("/api/installations")).andExpect(status().isOk())
       .andExpect(jsonPath("$", hasSize(1)))

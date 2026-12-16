@@ -1,104 +1,230 @@
-
 package com.vamshi.pragent.review;
-import com.vamshi.pragent.config.AppProperties; import com.vamshi.pragent.diff.DiffParser;
-import com.vamshi.pragent.domain.*; import com.vamshi.pragent.github.GitHubClient;
-import com.vamshi.pragent.indexing.PatternRetriever; import com.vamshi.pragent.llm.LlmAdapter;
-import com.vamshi.pragent.repo.*; import com.vamshi.pragent.rules.*;
+
+import com.vamshi.pragent.config.AppProperties;
+import com.vamshi.pragent.diff.DiffParser;
+import com.vamshi.pragent.domain.*;
+import com.vamshi.pragent.domain.Enums.*;
+import com.vamshi.pragent.github.GitHubClient;
+import com.vamshi.pragent.indexing.PatternRetriever;
+import com.vamshi.pragent.llm.LlmReviewer;
+import com.vamshi.pragent.repo.*;
+import com.vamshi.pragent.rules.*;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.scheduling.annotation.Async; import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-import java.time.Instant; import java.util.*; import java.util.concurrent.*;
-/** Async review pipeline: diff -> filter/config -> per-file engine (LLM if a
- *  key is configured, otherwise the honest RULES fallback) -> store findings
- *  -> post ONE GitHub review with inline comments + risk-scored summary. */
-@Service public class ReviewService {
-  private final ReviewJobRepository jobs; private final FindingRepository findings; private final GitHubClient gh;
-  private final DiffParser diff; private final RulesEngine rules; private final LlmAdapter llm;
-  private final PatternRetriever patterns; private final RiskScorer scorer; private final AppProperties props;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Service;
+
+import java.time.Duration;
+import java.time.Instant;
+import java.util.*;
+import java.util.concurrent.*;
+
+@Service
+public class ReviewService {
+  private static final Logger log = LoggerFactory.getLogger(ReviewService.class);
+  private final ReviewJobRepository jobs;
+  private final FindingRepository findings;
+  private final GitHubClient gh;
+  private final DiffParser diff;
+  private final RulesEngine rules;
+  private final LlmReviewer llm;
+  private final PatternRetriever patterns;
+  private final RiskScorer scorer;
+  private final AppProperties props;
   private final Executor fileExecutor;
-  public ReviewService(ReviewJobRepository j, FindingRepository f, GitHubClient g, DiffParser d, RulesEngine r,
-                       LlmAdapter l, PatternRetriever p, RiskScorer s, AppProperties props,
-                       @Qualifier("fileExecutor") Executor fileExecutor){
-    jobs=j; findings=f; gh=g; diff=d; rules=r; llm=l; patterns=p; scorer=s; this.props=props;
-    this.fileExecutor=fileExecutor; }
 
-  /** Outcome of analysing one file: the post-processed drafts plus whether
-   *  the LLM (not the rules fallback) produced them. */
-  record FileOutcome(List<FindingDraft> drafts, boolean llmAnswered) {}
+  public ReviewService(ReviewJobRepository jobs, FindingRepository findings, GitHubClient gh,
+                       DiffParser diff, RulesEngine rules, LlmReviewer llm, PatternRetriever patterns,
+                       RiskScorer scorer, AppProperties props, @Qualifier("fileExecutor") Executor fileExecutor) {
+    this.jobs = jobs;
+    this.findings = findings;
+    this.gh = gh;
+    this.diff = diff;
+    this.rules = rules;
+    this.llm = llm;
+    this.patterns = patterns;
+    this.scorer = scorer;
+    this.props = props;
+    this.fileExecutor = fileExecutor;
+  }
 
-  /** Per-file pipeline, identical semantics to the old sequential loop:
-   *  pattern context, LLM with per-file rules fallback (or rules directly),
-   *  then min-severity filter / severity overrides / pattern citation.
-   *  Runs on fileExecutor threads: touches no JPA entity state — the repo is
-   *  only read for its id by the chunk repository, and everything else is
-   *  plain values — so it is safe off the review transaction thread. */
-  FileOutcome reviewOneFile(RepositoryRecord repo, String repoFullName, DiffParser.FileDiff file,
-                            PrAgentConfig cfg, boolean useLlm){
-    String ctx; try{ ctx=patterns.contextFor(repo, file.path()); }
-    catch(Exception e){ ctx="(pattern context unavailable)"; }
-    List<FindingDraft> drafts; boolean answered=false;
-    if(useLlm){
-      try{ drafts=llm.reviewFile(repoFullName, file, ctx); answered=true; }
-      catch(Exception e){
-        // One bad file (or a Gemini quota/5xx blip) must not sink the whole
-        // review: fall back to the deterministic rules engine for this file.
-        try{ drafts=rules.reviewFile(file, cfg); }
-        catch(Exception e2){ drafts=List.of(); } }
-    } else {
-      try{ drafts=rules.reviewFile(file, cfg); }
-      catch(Exception e){ drafts=List.of(); } }
-    List<FindingDraft> out=new ArrayList<>();
-    for(var d: drafts){ if(cfg.belowMin(d.severity())) continue;
-      out.add(new FindingDraft(d.filePath(), d.line(), cfg.applyOverride(d.category(), d.severity()), d.category(), d.message(), d.suggestedFix(),
-        ctx.startsWith("(")? d.patternReference() : "Pattern context retrieved from "+repoFullName+" indexed files")); }
-    return new FileOutcome(out, answered); }
+  private record FileOutcome(List<FindingDraft> drafts, ReviewTrace.FileResult report) {}
 
-  @Async("reviewExecutor") @Transactional public void runReview(Long jobId){
-    ReviewJob job=jobs.findById(jobId).orElseThrow();
-    job.status=Enums.JobStatus.RUNNING; job.startedAt=Instant.now();
-    boolean useLlm=llm.isConfigured(); job.scoringMode= useLlm? Enums.ScoringMode.LLM : Enums.ScoringMode.RULES; jobs.save(job);
-    try{
-      var pr=job.pullRequest; var repo=pr.repository; long inst=repo.installation.githubInstallationId;
-      String cfgText=gh.fetchFileContent(inst, repo.fullName, ".pr-agent.yaml", pr.baseBranch==null?"main":pr.baseBranch);
-      PrAgentConfig cfg=PrAgentConfig.parse(cfgText);
-      String rawDiff=gh.fetchDiff(inst, repo.fullName, pr.githubPrNumber);
-      var files=diff.parse(rawDiff).stream().filter(f->diff.isReviewable(f.path())).filter(f->!cfg.isIgnored(f.path()))
-        .limit(props.review().maxFiles()).toList();
-      List<FindingDraft> all=new ArrayList<>();
-      // Per-file analysis fans out on fileExecutor (bounded): the baseline
-      // benchmark showed the old sequential loop cost the SUM of per-file
-      // LLM latencies (~25 s x files). Futures are joined in file order, so
-      // findings keep diff order exactly as the sequential loop produced.
-      List<CompletableFuture<FileOutcome>> pending=new ArrayList<>();
-      for(var file: files)
-        pending.add(CompletableFuture.supplyAsync(()->reviewOneFile(repo, repo.fullName, file, cfg, useLlm), fileExecutor));
-      boolean llmUsed=false; // did the LLM actually review at least one file?
-      for(var fut: pending){ FileOutcome o=fut.join(); if(o.llmAnswered()) llmUsed=true; all.addAll(o.drafts()); }
-      for(var d: all){ var f=new Finding(); f.reviewJob=job; f.filePath=d.filePath(); f.line=d.line(); f.severity=d.severity();
-        f.category=d.category(); f.message=d.message(); f.suggestedFix=d.suggestedFix(); f.patternReference=d.patternReference(); findings.save(f); }
-      int risk=scorer.score(all); job.riskScore=risk;
-      // Inline comments: only findings anchored to an added line can be posted inline.
-      Set<String> addedKeys=new HashSet<>(); files.forEach(fl->fl.addedLines().forEach(al->addedKeys.add(fl.path()+":"+al.newLine())));
-      List<Map<String,Object>> comments=new ArrayList<>();
-      for(var d: all){ if(d.line()==null||!addedKeys.contains(d.filePath()+":"+d.line())) continue;
-        String body="**["+d.severity()+"] "+d.category()+"** — "+d.message();
-        if(d.suggestedFix()!=null&&!d.suggestedFix().isBlank()) body+="\n\n```suggestion\n"+d.suggestedFix()+"\n```";
-        comments.add(Map.of("path",d.filePath(),"line",d.line(),"side","RIGHT","body",body)); }
-      // Honest labelling: if the LLM failed on every file, this review was
-      // produced by the rules engine and must be labelled RULES, not LLM.
-      boolean effectiveLlm= useLlm && llmUsed;
-      if(useLlm && !llmUsed) job.scoringMode=Enums.ScoringMode.RULES;
-      String summary=summary(job, all, risk, effectiveLlm);
-      job.githubReviewId=gh.postReview(inst, repo.fullName, pr.githubPrNumber, pr.headSha, summary, comments);
-      job.status=Enums.JobStatus.DONE;
-    }catch(Exception e){ job.status=Enums.JobStatus.FAILED; job.errorMessage=e.getClass().getSimpleName()+": "+e.getMessage(); }
-    job.finishedAt=Instant.now(); jobs.save(job); }
+  private FileOutcome reviewFile(long jobId, int index, RepositoryRecord repo, DiffParser.FileDiff file,
+                                 PrAgentConfig cfg, boolean configured, boolean indexed) {
+    long start = System.nanoTime();
+    String ctx = PatternRetriever.NO_PATTERNS;
+    if (indexed) {
+      try {
+        ctx = patterns.contextFor(repo, file.path());
+      } catch (RuntimeException ex) {
+        log.warn("context_failed job={} fileIndex={} exception={}", jobId, index, ex.getClass().getSimpleName());
+        ctx = "(pattern context unavailable)";
+      }
+    }
+    var answer = configured ? llm.review(jobId, index, repo.fullName, file, ctx) : null;
+    boolean ai = answer != null && answer.valid();
+    // Do not report a clean review when both engines failed.
+    List<FindingDraft> drafts = ai ? answer.drafts() : rules.reviewFile(file, cfg);
+    List<FindingDraft> out = new ArrayList<>();
+    for (var d : drafts) {
+      var severity = cfg.applyOverride(d.category(), d.severity());
+      if (cfg.isDisabled(d.category()) || cfg.belowMin(severity)) continue;
+      out.add(new FindingDraft(d.filePath(), d.line(), severity, d.category(), d.message(), d.suggestedFix(),
+          ai && !ctx.startsWith("(") ? "Pattern context retrieved from " + repo.fullName + " indexed files"
+              : d.patternReference()));
+    }
+    var report = new ReviewTrace.FileResult(file.path(), ai ? ScoringMode.LLM : ScoringMode.RULES,
+        configured ? answer.attempts() : 0, elapsedMs(start), configured ? answer.providerMs() : 0,
+        configured ? answer.httpStatus() : null, configured ? answer.failure() : null);
+    return new FileOutcome(out, report);
+  }
 
-  String summary(ReviewJob job, List<FindingDraft> all, int risk, boolean useLlm){
-    long b=all.stream().filter(f->f.severity()==Enums.Severity.BLOCKER).count();
-    long wn=all.stream().filter(f->f.severity()==Enums.Severity.WARNING).count();
-    long n=all.stream().filter(f->f.severity()==Enums.Severity.NIT).count();
-    return "## PR Review Agent\n\n**Risk score: "+risk+"/100 ("+scorer.label(risk)+")** · Blockers: "+b+" · Warnings: "+wn+" · Nits: "+n
-      +"\n\nScoring mode: **"+(useLlm?"LLM":"RULES — deterministic static checks only (no LLM key configured; not an AI review)")+"**"
-      +"\n\nFindings are advisory and do not replace human review."; }
+  // Keep DB transactions inside repository operations. Neither a provider wait nor a
+  // GitHub request should occupy a database connection for the duration of a review.
+  @Async("reviewExecutor")
+  public void runReview(Long jobId) {
+    ReviewJob job = jobs.findById(jobId).orElseThrow();
+    long started = System.nanoTime();
+    job.startedAt = Instant.now();
+    job.status = JobStatus.RUNNING;
+    jobs.save(job);
+    boolean configured = llm.isConfigured();
+    var timings = new LinkedHashMap<String, Long>();
+    if (job.createdAt != null) timings.put("queue", Math.max(0, Duration.between(job.createdAt, job.startedAt).toMillis()));
+    List<ReviewTrace.FileResult> reports = new ArrayList<>();
+    Integer eligibleCount = null;
+    String stage = "config";
+    long mark = System.nanoTime();
+    try {
+      var pr = job.pullRequest;
+      var repo = pr.repository;
+      long inst = repo.installation.githubInstallationId;
+      var cfg = PrAgentConfig.parse(gh.fetchFileContent(inst, repo.fullName, ".pr-agent.yaml",
+          pr.baseBranch == null ? "main" : pr.baseBranch));
+      timings.put(stage, elapsedMs(mark));
+
+      stage = "diff";
+      mark = System.nanoTime();
+      var eligible = diff.parse(gh.fetchDiff(inst, repo.fullName, pr.githubPrNumber)).stream()
+          .filter(f -> diff.isReviewable(f.path()) && !cfg.isIgnored(f.path())).toList();
+      eligibleCount = eligible.size();
+      var files = eligible.stream().limit(props.review().maxFiles()).toList();
+      timings.put(stage, elapsedMs(mark));
+
+      stage = "indexCheck";
+      mark = System.nanoTime();
+      boolean indexed = configured && !files.isEmpty() && hasPatterns(repo, jobId);
+      timings.put(stage, elapsedMs(mark));
+
+      stage = "analysis";
+      mark = System.nanoTime();
+      List<CompletableFuture<FileOutcome>> pending = new ArrayList<>();
+      for (var file : files) {
+        int index = pending.size() + 1;
+        pending.add(CompletableFuture.supplyAsync(
+            () -> reviewFile(jobId, index, repo, file, cfg, configured, indexed), fileExecutor));
+      }
+      // Wait for all tasks, then gather in diff order regardless of completion order.
+      CompletableFuture.allOf(pending.toArray(CompletableFuture[]::new)).join();
+      List<FindingDraft> all = new ArrayList<>();
+      for (var future : pending) {
+        var result = future.join();
+        reports.add(result.report());
+        all.addAll(result.drafts());
+      }
+      timings.put(stage, elapsedMs(mark));
+      var trace = new ReviewTrace(configured, eligibleCount, reports, timings);
+      var coverage = trace.coverage();
+      job.scoringMode = coverage.mode();
+
+      stage = "persistence";
+      mark = System.nanoTime();
+      job.riskScore = scorer.score(all);
+      findings.saveAll(all.stream().map(d -> finding(job, d)).toList());
+      timings.put(stage, elapsedMs(mark));
+
+      stage = "post";
+      mark = System.nanoTime();
+      job.githubReviewId = gh.postReview(inst, repo.fullName, pr.githubPrNumber, job.headSha,
+          summary(job.riskScore, all, trace), inlineComments(files, all));
+      timings.put(stage, elapsedMs(mark));
+      job.status = JobStatus.DONE;
+    } catch (Exception ex) {
+      timings.put(stage, elapsedMs(mark));
+      job.status = JobStatus.FAILED;
+      Throwable error = ex instanceof CompletionException && ex.getCause() != null ? ex.getCause() : ex;
+      job.errorMessage = "Review failed during " + stage + " (" + error.getClass().getSimpleName() + ")";
+      log.error("review_failed job={} stage={} exception={}", jobId, stage, error.getClass().getSimpleName());
+    }
+    job.finishedAt = Instant.now();
+    timings.put("total", elapsedMs(started));
+    job.trace = new ReviewTrace(configured, eligibleCount, reports, timings);
+    jobs.save(job);
+    log.info("review_finished job={} status={} mode={} coverage={} timingsMs={}",
+        jobId, job.status, job.scoringMode, job.trace.coverage(), timings);
+  }
+
+  private boolean hasPatterns(RepositoryRecord repo, long jobId) {
+    try {
+      return patterns.hasPatterns(repo);
+    } catch (RuntimeException ex) {
+      log.warn("index_check_failed job={} exception={}", jobId, ex.getClass().getSimpleName());
+      return false;
+    }
+  }
+
+  private static long elapsedMs(long start) {
+    return TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+  }
+
+  private static Finding finding(ReviewJob job, FindingDraft d) {
+    var f = new Finding();
+    f.reviewJob = job;
+    f.filePath = d.filePath();
+    f.line = d.line();
+    f.severity = d.severity();
+    f.category = d.category();
+    f.message = d.message();
+    f.suggestedFix = d.suggestedFix();
+    f.patternReference = d.patternReference();
+    return f;
+  }
+
+  private static List<Map<String,Object>> inlineComments(List<DiffParser.FileDiff> files, List<FindingDraft> all) {
+    Set<String> added = new HashSet<>();
+    files.forEach(file -> file.addedLines().forEach(line -> added.add(file.path() + ":" + line.newLine())));
+    List<Map<String,Object>> comments = new ArrayList<>();
+    for (var d : all) {
+      if (d.line() == null || !added.contains(d.filePath() + ":" + d.line())) continue;
+      String body = "**[" + d.severity() + "] " + d.category() + "** — " + d.message();
+      if (d.suggestedFix() != null && !d.suggestedFix().isBlank())
+        body += "\n\n```suggestion\n" + d.suggestedFix() + "\n```";
+      comments.add(Map.of("path", d.filePath(), "line", d.line(), "side", "RIGHT", "body", body));
+    }
+    return comments;
+  }
+
+  private String summary(int risk, List<FindingDraft> all, ReviewTrace trace) {
+    long blockers = all.stream().filter(d -> d.severity() == Severity.BLOCKER).count();
+    long warnings = all.stream().filter(d -> d.severity() == Severity.WARNING).count();
+    long nits = all.size() - blockers - warnings;
+    var c = trace.coverage();
+    String detail = c.reviewedFiles() == 0 ? "No eligible files were reviewed."
+        : "AI coverage: **" + c.llmFiles() + "/" + c.reviewedFiles() + " files (" + c.percent()
+            + "%)** · Rules: " + c.rulesFiles() + " · Retries: " + c.retries();
+    if (c.reviewedFiles() > 0 && !trace.llmConfigured())
+      detail += "\n\nAI was disabled for this review.";
+    if (c.fallbackFiles() > 0)
+      detail += "\n\nStatic checks covered " + c.fallbackFiles()
+          + (c.fallbackFiles() == 1 ? " file" : " files") + " without a usable model response.";
+    if (trace.eligibleFiles() > c.reviewedFiles())
+      detail += "\n\nThe file limit excluded " + (trace.eligibleFiles() - c.reviewedFiles())
+          + (trace.eligibleFiles() - c.reviewedFiles() == 1 ? " eligible file." : " eligible files.");
+    return "## PR Review Agent\n\n**Risk score: " + risk + "/100 (" + scorer.label(risk)
+        + ")** · Blockers: " + blockers + " · Warnings: " + warnings + " · Nits: " + nits
+        + "\n\nScoring mode: **" + c.mode() + "**\n\n" + detail
+        + "\n\nFindings are advisory and do not replace human review.";
+  }
 }

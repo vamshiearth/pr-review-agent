@@ -1,3 +1,4 @@
+import { ReviewRow } from './ReviewRow';
 import { useEffect, useState } from 'react'; import { api, AUTH_URL, Me, Review, Stats, Installation } from './api';
 const SEV = ['ALL','BLOCKER','WARNING','NIT'];
 const INSTALL_URL = 'https://github.com/apps/vamshi-pr-review-agent/installations/new';
@@ -52,9 +53,10 @@ function Landing({user,onLogout}:{user:Me|null; onLogout:()=>void}){
         <div className="step"><b>2</b><h3>Open a pull request</h3><p>Open or push to any pull request on an installed repo. The webhook fires the review automatically.</p></div>
         <div className="step"><b>3</b><h3>Read the review</h3><p>The bot posts inline comments and a summary with a risk score on the PR — and the run appears in the dashboard.</p></div>
       </div>
-      <div className="modes"><h3>Two modes, honestly labelled</h3>
-        <p><b>LLM mode</b> — when an API key is configured (currently Gemini), a model reads each changed file with repo context and writes the findings.</p>
-        <p><b>RULES mode</b> — with no key, the app runs deterministic checks only. Every review and dashboard entry is labelled with the mode that produced it; RULES findings are never presented as AI.</p>
+      <div className="modes"><h3>How the agent reviewed your files</h3>
+        <p><b>LLM</b> means the model returned a valid review for every file analyzed.</p>
+        <p><b>MIXED</b> means the agent ran static checks on files the model could not review.</p>
+        <p><b>RULES</b> means static checks handled the review. The summary explains whether AI was disabled or unavailable.</p>
       </div>
     </section>
     <section><h2>Built with</h2>
@@ -67,14 +69,14 @@ function Landing({user,onLogout}:{user:Me|null; onLogout:()=>void}){
 function Dashboard({user,onLogout}:{user:Me|null; onLogout:()=>void}){
   const [reviews,setReviews]=useState<Review[]>([]); const [stats,setStats]=useState<Stats|null>(null);
   const [installs,setInstalls]=useState<Installation[]>([]); const [filter,setFilter]=useState('ALL');
-  const [selected,setSelected]=useState<Review|null>(null); const [error,setError]=useState('');
+  const [error,setError]=useState('');
   useEffect(()=>{ api.stats().then(setStats).catch(()=>setError('Backend not reachable — is the API running?'));
     api.installations().then(setInstalls).catch(()=>{}); },[]);
   useEffect(()=>{ api.reviews(filter==='ALL'?undefined:filter).then(setReviews).catch(()=>{}); },[filter]);
   return (<div className="wrap">
     <Nav user={user} onLogout={onLogout}/>
     <header><h1>PR Review Agent</h1><p className="sub">Installable GitHub App · inline PR reviews · risk score · repo-pattern context · custom rules via <code>.pr-agent.yaml</code></p>
-    <p className="honest">Findings are advisory and do not replace human review. Reviews run with an LLM only when a key is configured; otherwise the summary and dashboard label them <b>RULES</b> (deterministic checks, not AI).</p></header>
+    <p className="honest">AI coverage shows how many analyzed files received a valid model response. Open a review to see which files used static checks and how long each stage took. Findings are advisory.</p></header>
     {error && <div className="err">{error}</div>}
     {stats && <section className="cards">
       <div className="card"><b>{stats.totalReviews}</b><span>Reviews</span></div>
@@ -88,21 +90,8 @@ function Dashboard({user,onLogout}:{user:Me|null; onLogout:()=>void}){
     <section><h2>Reviews</h2>
       <div className="filters">{SEV.map(s=><button key={s} className={filter===s?'on':''} onClick={()=>setFilter(s)}>{s}</button>)}</div>
       {reviews.length===0? <p className="muted">No reviews yet. Open a pull request on an installed repo.</p>
-      : reviews.map(r=>(<div className="row clickable" key={r.id} onClick={()=>setSelected(r)}>
-          <b>{r.repo} #{r.prNumber}</b><span>{r.prTitle}</span>
-          <em className={`pill ${r.status.toLowerCase()}`}>{r.status}</em>
-          <em className="pill">{r.scoringMode}</em>
-          {r.riskScore!==null && <em className="pill">Risk {r.riskScore}/100</em>}
-          <span>{r.findings.length} findings</span></div>))}
+      : reviews.map(review => <ReviewRow key={review.id} review={review} />)}
     </section>
-    {selected && <section className="detail"><h2>{selected.repo} #{selected.prNumber} — findings</h2>
-      <button onClick={()=>setSelected(null)}>Close</button>
-      {selected.errorMessage && <div className="err">{selected.errorMessage}</div>}
-      {selected.findings.map(f=>(<div className="finding" key={f.id}>
-        <b className={`sev ${f.severity.toLowerCase()}`}>{f.severity}</b> <code>{f.filePath}{f.line?`:${f.line}`:''}</code> · {f.category}
-        <p>{f.message}</p>{f.suggestedFix && <pre>{f.suggestedFix}</pre>}
-        {f.patternReference && <p className="muted">{f.patternReference}</p>}</div>))}
-    </section>}
     <footer className="muted">Built by Vamshi Kasarla · Java 21 / Spring Boot · PostgreSQL + pgvector-ready · React/TypeScript</footer>
   </div>); }
 
@@ -120,5 +109,5 @@ export default function App(){
     else { localStorage.removeItem('pragent_token'); setToken(null); } }); },[token]);
   const logout=()=>{ if(token) api.logout(token);
     localStorage.removeItem('pragent_token'); setToken(null); setUser(null); };
-  return view==='dashboard'? <Dashboard user={user} onLogout={logout}/> : <Landing user={user} onLogout={logout}/>;
+  return view==='dashboard'? <Dashboard key={token ?? 'public'} user={user} onLogout={logout}/> : <Landing user={user} onLogout={logout}/>;
 }

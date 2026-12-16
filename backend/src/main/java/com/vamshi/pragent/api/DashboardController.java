@@ -17,10 +17,11 @@ public class DashboardController {
     installations=i; repositories=r; jobs=j; findings=f; scope=s; }
   public record FindingDto(Long id,String filePath,Integer line,String severity,String category,String message,String suggestedFix,String patternReference){}
   public record ReviewDto(Long id,String repo,String prTitle,int prNumber,String status,String scoringMode,Integer riskScore,
-                          String errorMessage,List<FindingDto> findings){}
+                          String errorMessage,List<FindingDto> findings,ReviewTrace.Coverage coverage,ReviewTrace trace){}
   private FindingDto toDto(Finding f){ return new FindingDto(f.id,f.filePath,f.line,f.severity.name(),f.category.name(),f.message,f.suggestedFix,f.patternReference); }
   private ReviewDto toDto(ReviewJob j){ return new ReviewDto(j.id, j.pullRequest.repository.fullName, j.pullRequest.title, j.pullRequest.githubPrNumber,
-    j.status.name(), j.scoringMode.name(), j.riskScore, j.errorMessage, findings.findByReviewJobOrderBySeverityAscIdAsc(j).stream().map(this::toDto).toList()); }
+    j.status.name(), j.scoringMode.name(), j.riskScore, j.errorMessage, findings.findByReviewJobOrderBySeverityAscIdAsc(j).stream().map(this::toDto).toList(),
+    j.trace == null ? null : j.trace.coverage(), j.trace); }
   /** Installations the caller may see, per DashboardScope. */
   private List<Installation> visibleInstallations(String auth){
     return installations.findByAccountLoginIgnoreCase(scope.visibleAccountLogin(auth)); }

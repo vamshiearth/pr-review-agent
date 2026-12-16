@@ -24,12 +24,22 @@ By [Vamshi Kasarla](https://vamshikasarla.netlify.app) · DealFlow · CloudPilot
    (GitHub *suggestion* blocks where a fix is known) and a summary with a transparent risk score.
 5. `synchronize` pushes trigger a fresh re-review automatically.
 
-## Review engine — honest modes
-- **LLM mode** (`LLM_API_KEY` set): per-file passes behind an `LlmAdapter` interface
-  (the live deployment uses Google Gemini; swap providers without touching review logic),
-  strict rubric: correctness, null safety, N+1, transaction boundaries, security, missing tests.
-- **RULES mode** (no key): a deterministic static-checks engine. Every surface — DB
-  `scoring_mode`, PR summary, dashboard — labels these results **RULES**, never AI.
+## Review modes and coverage
+
+The GitHub summary and dashboard show the fraction of analyzed files that
+received a valid model response. An empty JSON array is a valid review with
+zero findings. Invalid responses trigger static checks for the affected file.
+
+| Mode | Meaning |
+| --- | --- |
+| LLM | Every analyzed file received a valid model response. |
+| MIXED | Some files used the model and others used static checks. |
+| RULES | No file received a valid model response. The summary distinguishes disabled AI, fallback, and an empty review. |
+
+Open a dashboard review for stage timings, per-file results, attempts and
+sanitized fallback reasons. Older jobs retain their original labels with
+unknown coverage. See [review operations and benchmarks](docs/REVIEW-RELIABILITY.md)
+for provider limits, migration details and local measurements.
 
 ## Repo learning
 Chunks of the repo are indexed into PostgreSQL (`repo_chunks`). The schema is
@@ -40,7 +50,7 @@ chunks, and findings cite retrieved pattern context. Both modes are labelled
 honestly in code and docs — no claim of semantic search while sampling is active.
 
 ## Dashboard
-React/TypeScript with **GitHub OAuth sign-in** (live): installations & repos,
+React/TypeScript with **GitHub OAuth sign-in**, installations and repos,
 review list with severity filters, finding detail, per-severity stats.
 
 ## Run locally
@@ -52,8 +62,9 @@ cd frontend && npm install && npm run dev
 ```
 
 ## Tests
-Backend: JUnit 5 — webhook signature, diff line mapping, rules engine, YAML
-config, risk scoring, chunking, plus a Spring/H2 API test. Frontend: `npm run build`.
+Run `mvn test` in `backend` with Java 21. The tests include an HTTP provider
+fixture, concurrency and fallback checks, plus scoped Spring/H2 dashboard tests.
+Run `npm ci && npm test && npm run build` in `frontend`.
 
 ## Honesty notes
 - Findings are advisory; they do not replace human review, and review quality in LLM mode is model-dependent.

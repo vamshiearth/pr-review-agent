@@ -2,9 +2,8 @@
 package com.vamshi.pragent.rules;
 import com.vamshi.pragent.diff.DiffParser; import com.vamshi.pragent.domain.Enums.*;
 import com.vamshi.pragent.review.FindingDraft; import org.springframework.stereotype.Component; import java.util.*; import java.util.regex.*;
-/** Deterministic fallback engine used when no LLM_API_KEY is configured.
- *  Results from this engine are ALWAYS labelled scoring_mode=RULES in the DB,
- *  the PR summary and the dashboard — never presented as AI review. */
+/** Used when AI is disabled or a file receives no usable model response.
+ * The job can be MIXED when some files received valid model answers. */
 @Component public class RulesEngine {
   private static final Pattern SECRET=Pattern.compile("(?i)(password|secret|api[_-]?key|token)\\s*=\\s*\"[^\"]{4,}\"");
   private static final Pattern SQL_CONCAT=Pattern.compile("(?i)(select|insert|update|delete).*\\+\\s*\\w|createQuery\\(\"[^\"]*\"\\s*\\+");

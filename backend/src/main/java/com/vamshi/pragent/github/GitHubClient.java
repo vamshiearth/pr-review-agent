@@ -9,7 +9,7 @@ import java.net.http.HttpClient; import java.time.Duration; import java.util.*;
   public GitHubClient(AppProperties p, GitHubAppAuth a){ props=p; auth=a; }
   // Shared factory with explicit timeouts (none existed before): a stuck
   // GitHub connection must fail the review fast, not pin a review thread.
-  private static final JdkClientHttpRequestFactory FACTORY=buildFactory();
+  static final JdkClientHttpRequestFactory FACTORY=buildFactory();
   private static JdkClientHttpRequestFactory buildFactory(){
     var f=new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
     f.setReadTimeout(Duration.ofSeconds(30)); return f; }

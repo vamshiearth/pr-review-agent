@@ -6,15 +6,15 @@ import org.springframework.data.domain.PageRequest; import org.springframework.s
  *  repository / transactional conventions). Output is injected into the LLM
  *  prompt and cited in findings as patternReference. */
 @Service public class PatternRetriever {
-  static final String NO_PATTERNS="(no indexed repo patterns yet — run indexing or this is a first review)";
+  public static final String NO_PATTERNS="(no indexed repo patterns yet — run indexing or this is a first review)";
   private final RepoChunkRepository chunks;
   public PatternRetriever(RepoChunkRepository c){ chunks=c; }
-  public String contextFor(RepositoryRecord repo, String changedPath){
-    // Fast path: most repos have NO indexed chunks (RepoIndexer has no
-    // caller in the review path), and the old code proved that per file by
-    // running 3 unbounded LIKE %..% scans that returned nothing. One count
-    // query replaces those 3N full scans per review.
-    if(chunks.countByRepository(repo)==0) return NO_PATTERNS;
+  /** Resolve once on the review thread before submitting any file tasks. */
+  public boolean hasPatterns(RepositoryRecord repo) {
+    return chunks.existsByRepository(repo);
+  }
+
+  public String contextFor(RepositoryRecord repo, String changedPath) {
     List<String> keys = changedPath.contains("Controller")? List.of("@Transactional","Service","repository")
       : changedPath.contains("Service")? List.of("@Transactional","findBy","EntityManager")
       : List.of("class","Repository","Service");

@@ -44,3 +44,34 @@ footer{margin-top:40px}
 .stack span{background:#e7e5e4;border-radius:999px;padding:4px 12px;font-size:13px}
 footer a{color:#57534e}
 @media (max-width:640px){ .hero h1{font-size:31px} h1{font-size:30px} .navlinks{margin-right:0} }
+
+.review-row { background: #fff; border: 1px solid #ded8d1; border-radius: 10px; margin: 10px 0; overflow-wrap: anywhere; }
+.review-row summary { cursor: pointer; }
+.review-row > summary { padding: 16px; line-height: 1.45; }
+.review-row summary:focus-visible { outline: 3px solid #0e7168; outline-offset: 2px; }
+.review-heading b { margin-right: 6px; }
+.badges, .coverage { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; }
+.badges, .diagnostics, .file-breakdown { font-family: system-ui, sans-serif; font-size: 13px; font-variant-numeric: tabular-nums; }
+.badges { color: #4e4843; margin-top: 10px; }
+.pill.llm { background: #d4f3ec; color: #12483f; }
+.pill.mixed { background: #ffebc6; color: #713804; }
+.ai-count { color: #135f57; }
+.review-body { border-top: 1px solid #ede9e6; padding: 16px; }
+.coverage strong { font: bold 19px Georgia,serif; margin-right: auto; }
+.coverage-track { display: flex; background: #dbd5ce; border-radius: 4px; height: 7px; margin: 12px 0; overflow: hidden; }
+.coverage-track > div { background: #19776c; }
+.timings { display: grid; grid-template-columns: repeat(auto-fit,minmax(95px,1fr)); gap: 12px; margin-bottom: 10px; }
+.timings dt, .diagnostics small { color: #5d5752; font-size: 12px; }
+.timings dd { margin: 4px 0 0; font-weight: 600; }
+.file-breakdown { margin: 18px 0 0; padding: 12px; border-radius: 8px; background: #faf7f2; }
+.file-breakdown summary { font-weight: 600; }
+.table-scroll { overflow-x: auto; }
+.file-breakdown table { width: 100%; border-collapse: collapse; margin-top: 10px; text-align: left; }
+.file-breakdown th,.file-breakdown td { padding: 8px; border-top: 1px solid #e1dad2; white-space: nowrap; }
+.file-breakdown td:first-child { white-space: normal; min-width: 140px; }
+@media (max-width:480px) {
+  .badges { gap: 8px; }
+  .filters { display: flex; flex-wrap: wrap; gap: 6px; }
+  .filters button { margin: 0; padding: 5px 9px; }
+  .review-body, .review-row > summary { padding: 12px; }
+}
