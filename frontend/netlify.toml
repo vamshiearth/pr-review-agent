@@ -1,0 +1,7 @@
+# Deploy the frontend directory as the Netlify project root.
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[context.production.environment]
+  VITE_API_BASE = "https://pr-review-agent-api-0b1j.onrender.com"

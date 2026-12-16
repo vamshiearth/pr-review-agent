@@ -42,3 +42,11 @@ test('no eligible files and queued reviews show no invented percentage', () => {
   assert.doesNotMatch(empty, /0%/);
   assert.doesNotMatch(row({status:'RUNNING', scoringMode:'RULES'}), /RULES|0%/);
 });
+
+test('landing page keeps the interactive demo, links and architecture diagram', async () => {
+  const {Landing} = await vite.ssrLoadModule('/src/Landing.tsx');
+  const html = renderToStaticMarkup(createElement(Landing, {user:null, onLogout:()=>{}}));
+  for (const text of ['CostSource.java', 'scene-grid', 'diagram arch', 'id="architecture"',
+    'href="#/dashboard"', 'CloudPilot/pull/4', 'installations/new', 'MIXED', 'RULES',
+    'How the score is built', 'Sign in with GitHub']) assert.ok(html.includes(text), text);
+});
