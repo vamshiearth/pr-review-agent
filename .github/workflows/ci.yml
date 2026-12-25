@@ -9,6 +9,24 @@ jobs:
   backend:
     name: Backend — mvn test (Java 21)
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: pragent_test
+          POSTGRES_USER: pragent
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U pragent -d pragent_test"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      PRAGENT_TEST_DATABASE_URL: jdbc:postgresql://localhost:5432/pragent_test
+      PRAGENT_TEST_DATABASE_USERNAME: pragent
+      PRAGENT_TEST_DATABASE_PASSWORD: ci-only
     defaults:
       run:
         working-directory: backend

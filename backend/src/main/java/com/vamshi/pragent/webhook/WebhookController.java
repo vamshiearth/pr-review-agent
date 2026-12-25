@@ -2,7 +2,7 @@
 package com.vamshi.pragent.webhook;
 import com.fasterxml.jackson.databind.*; import com.vamshi.pragent.config.AppProperties;
 import com.vamshi.pragent.domain.*; import com.vamshi.pragent.github.WebhookSignatureVerifier;
-import com.vamshi.pragent.repo.*; import com.vamshi.pragent.review.ReviewService;
+import com.vamshi.pragent.repo.*; import com.vamshi.pragent.review.ReviewDispatcher;
 import org.springframework.http.*; import org.springframework.web.bind.annotation.*; import java.util.*;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -16,10 +16,10 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 public class WebhookController {
   private final WebhookSignatureVerifier verifier; private final AppProperties props; private final ObjectMapper json=new ObjectMapper();
   private final InstallationRepository installations; private final RepositoryRecordRepository repositories;
-  private final WebhookDeliveryRepository deliveries; private final PullRequestRepository prs; private final ReviewJobRepository jobs; private final ReviewService review;
+  private final WebhookDeliveryRepository deliveries; private final PullRequestRepository prs; private final ReviewJobRepository jobs; private final ReviewDispatcher dispatcher;
   public WebhookController(WebhookSignatureVerifier v, AppProperties p, InstallationRepository i, RepositoryRecordRepository r,
-    WebhookDeliveryRepository d, PullRequestRepository prs, ReviewJobRepository j, ReviewService rev){
-    verifier=v; props=p; installations=i; repositories=r; deliveries=d; this.prs=prs; jobs=j; review=rev; }
+    WebhookDeliveryRepository d, PullRequestRepository prs, ReviewJobRepository j, ReviewDispatcher disp){
+    verifier=v; props=p; installations=i; repositories=r; deliveries=d; this.prs=prs; jobs=j; dispatcher=disp; }
 
   @PostMapping @Transactional public ResponseEntity<String> receive(@RequestHeader("X-Hub-Signature-256") String sig,
       @RequestHeader("X-GitHub-Event") String event, @RequestHeader("X-GitHub-Delivery") String deliveryId,
@@ -74,6 +74,6 @@ public class WebhookController {
     Long jobId=job.id;
     if(TransactionSynchronizationManager.isSynchronizationActive()){
       TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){
-        @Override public void afterCommit(){ review.runReview(jobId); } });
-    } else { review.runReview(jobId); } }
+        @Override public void afterCommit(){ dispatcher.dispatch(jobId); } });
+    } else { dispatcher.dispatch(jobId); } }
 }

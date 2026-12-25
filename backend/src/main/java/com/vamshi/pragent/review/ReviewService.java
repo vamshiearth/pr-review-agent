@@ -12,7 +12,6 @@ import com.vamshi.pragent.rules.*;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -83,9 +82,11 @@ public class ReviewService {
 
   // Keep DB transactions inside repository operations. Neither a provider wait nor a
   // GitHub request should occupy a database connection for the duration of a review.
-  @Async("reviewExecutor")
+  // ReviewDispatcher runs this on a review thread.
   public void runReview(Long jobId) {
     ReviewJob job = jobs.findById(jobId).orElseThrow();
+    if (job.status == JobStatus.DONE || job.status == JobStatus.FAILED) return;
+    boolean resumed = ++job.attempts > 1;
     long started = System.nanoTime();
     job.startedAt = Instant.now();
     job.status = JobStatus.RUNNING;
@@ -142,13 +143,19 @@ public class ReviewService {
       stage = "persistence";
       mark = System.nanoTime();
       job.riskScore = scorer.score(all);
+      // An interrupted attempt may already have saved its findings.
+      if (resumed) findings.deleteAll(findings.findByReviewJobOrderBySeverityAscIdAsc(job));
       findings.saveAll(all.stream().map(d -> finding(job, d)).toList());
       timings.put(stage, elapsedMs(mark));
 
       stage = "post";
       mark = System.nanoTime();
-      job.githubReviewId = gh.postReview(inst, repo.fullName, pr.githubPrNumber, job.headSha,
-          summary(job.riskScore, all, trace), inlineComments(files, all));
+      // It may also have posted its review, so look for this job's marker before posting again.
+      String marker = "<!-- pr-review-agent job " + job.id + " -->";
+      Long posted = resumed ? gh.findReview(inst, repo.fullName, pr.githubPrNumber, marker) : null;
+      job.githubReviewId = posted != null ? posted
+          : gh.postReview(inst, repo.fullName, pr.githubPrNumber, job.headSha,
+              summary(job.riskScore, all, trace) + "\n\n" + marker, inlineComments(files, all));
       timings.put(stage, elapsedMs(mark));
       job.status = JobStatus.DONE;
     } catch (Exception ex) {
