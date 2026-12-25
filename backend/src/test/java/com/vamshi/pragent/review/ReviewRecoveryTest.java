@@ -56,6 +56,7 @@ class ReviewRecoveryTest {
     pr.repository = repo; pr.githubPrNumber = 7; pr.headSha = "abc123"; pr.baseBranch = "main";
     pullRequests.save(pr);
     when(gh.fetchDiff(anyLong(), anyString(), anyInt())).thenReturn(DIFF);
+    when(gh.findReview(anyLong(), anyString(), anyInt(), anyString())).thenReturn(null);
     when(gh.postReview(anyLong(), anyString(), anyInt(), anyString(), anyString(), anyList())).thenReturn(99L);
   }
 
