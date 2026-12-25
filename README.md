@@ -23,6 +23,8 @@ By [Vamshi Kasarla](https://vamshikasarla.netlify.app) · DealFlow · CloudPilot
    per-file review → store findings → post **one** GitHub review with inline comments
    (GitHub *suggestion* blocks where a fix is known) and a summary with a transparent risk score.
 5. `synchronize` pushes trigger a fresh re-review automatically.
+6. A review cut off by a restart or a sleeping host is picked up again within a few minutes and
+   posted once. See [interrupted reviews](docs/REVIEW-RELIABILITY.md#interrupted-reviews).
 
 ## Review modes and coverage
 
@@ -64,6 +66,9 @@ cd frontend && npm install && npm run dev
 ## Tests
 Run `mvn test` in `backend` with Java 21. The tests include an HTTP provider
 fixture, concurrency and fallback checks, plus scoped Spring/H2 dashboard tests.
+CI repeats the recovery tests on PostgreSQL with the real Flyway migrations. To do
+the same locally, set `PRAGENT_TEST_DATABASE_URL`, `PRAGENT_TEST_DATABASE_USERNAME`
+and `PRAGENT_TEST_DATABASE_PASSWORD` to a throwaway database.
 Run `npm ci && npm test && npm run build` in `frontend`.
 
 ## Honesty notes

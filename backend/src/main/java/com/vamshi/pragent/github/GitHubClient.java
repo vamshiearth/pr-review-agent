@@ -29,6 +29,15 @@ import java.net.http.HttpClient; import java.time.Duration; import java.util.*;
   @SuppressWarnings("unchecked") public List<Map<String,Object>> listRepoFiles(long inst,String repo,String ref) throws Exception {
     Map<String,Object> tree=client(inst).get().uri("/repos/"+repo+"/git/trees/"+ref+"?recursive=1").retrieve().body(Map.class);
     return (List<Map<String,Object>>) tree.getOrDefault("tree", List.of()); }
+  /** Id of the review on this pull request whose body contains the marker, or null. */
+  @SuppressWarnings("unchecked")
+  public Long findReview(long inst,String repo,int pr,String marker) throws Exception {
+    var http=client(inst);
+    for(int page=1;;page++){
+      List<Map<String,Object>> reviews=http.get().uri("/repos/"+repo+"/pulls/"+pr+"/reviews?per_page=100&page="+page).retrieve().body(List.class);
+      if(reviews==null) return null;
+      for(var r:reviews) if(r.get("body") instanceof String text && text.contains(marker)) return ((Number)r.get("id")).longValue();
+      if(reviews.size()<100) return null; } }
   /** Posts ONE review: inline comments anchored to (path, line) in the diff,
    *  plus the summary in the review body. Returns the GitHub review id. */
   @SuppressWarnings("unchecked")

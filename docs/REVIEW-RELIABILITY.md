@@ -57,6 +57,25 @@ durations overlap. Provider time excludes local pacing and backoff. These
 measurements cannot capture GitHub webhook delivery or a sleeping host's wake
 time. Use GitHub timestamps separately for a hosted end-to-end measurement.
 
+## Interrupted reviews
+
+Jobs wait in memory for a review thread, but the row in `review_jobs` is the
+source of truth. While an instance holds a job it refreshes `updated_at` every
+30 seconds. An unfinished job that has been quiet for three minutes is taken
+over with a conditional update, so two instances cannot both claim it.
+
+A resumed job replaces the findings saved by the earlier attempt. Before
+posting, it looks on the pull request for a review carrying its own hidden
+marker, so a review that went out just before the interruption is not repeated.
+
+Some jobs are closed as FAILED with a reason instead of being resumed: those
+older than six hours, those replaced by a newer commit, and those interrupted
+three times. On the first start after upgrading, reviews left unfinished by
+earlier versions are closed this way too. Nothing is posted for them.
+
+Look for `review_deferred`, `review_recovered` and `review_abandoned` in the
+logs. `PRAGENT_RECOVERY_INTERVAL_MS` changes how often the check runs.
+
 ## Repeatable local benchmark
 
 Requirements are Java 21, Maven, Python 3.10+, OpenSSL and local PostgreSQL
