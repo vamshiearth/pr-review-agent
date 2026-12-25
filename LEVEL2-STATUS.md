@@ -1,5 +1,5 @@
 # PR Review Agent — Level 2 Status
-*Built Dec 12, 2026 (side chat commission). Local repo only — NOT pushed to GitHub, NOT deployed yet.*
+*A log from December 12, 2026, before the first deployment. The app has since been registered, deployed and installed. The current state is in the [README](README.md#live).*
 
 ## Level 2 checklist — what was built
 - ✅ **GitHub App architecture** — RS256 App JWT (`GitHubAppAuth`, jjwt), per-installation token exchange + caching, installation / installation_repositories / pull_request event handling. Registration is a manual owner step: exact values in `docs/GITHUB-APP-SETUP.md`.
@@ -21,7 +21,7 @@
 - ✅ **CI added Dec 12, 2026 (commit 3796541):** `.github/workflows/ci.yml` runs the full `mvn -B test` (Java 21, including the 2 DashboardApiTest tests) plus the frontend build on every push to main and every PR. The first push to GitHub will therefore verify the complete suite automatically — no local `mvn test` needed from Vamshi.
 - JDK 21 + Maven 3.9.9 were installed under `~/workspace/tools/` for this verification.
 
-## Next steps — inputs needed from Vamshi
+## Next steps on December 12, all done since
 1. **Register the GitHub App** following `docs/GITHUB-APP-SETUP.md` (owner-only UI step). Bring back: App ID, the webhook secret he chose, and confirmation the private key `.pem` was generated. The key itself must go straight into the deploy platform's env vars — never into chat or git.
 2. **LLM provider key** (optional but recommended) — an OpenAI-compatible API key to set as `LLM_API_KEY` at deploy time. Without it the product runs in honest RULES mode.
 3. **Deploy (later step, not done):** create GitHub repo + push, Neon Postgres, Render backend, Netlify frontend (preview-first; Netlify credits rationed until Jan 5, 2027), then set the App's webhook URL to the live backend and install the App on DealFlow/CloudPilot for the demo.
