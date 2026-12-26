@@ -41,7 +41,7 @@ jobs:
         run: mvn -B test
 
   frontend:
-    name: Website: types, checks, build and browser tests
+    name: Website — types, checks, build and browser tests
     runs-on: ubuntu-latest
     defaults:
       run:
