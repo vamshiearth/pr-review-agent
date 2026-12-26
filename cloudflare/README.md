@@ -1,7 +1,33 @@
 # PR Review Agent on Cloudflare and Supabase
 
 A second deployment, separate from the one on Netlify and Render. It lives on the `cloudflare` branch,
-and pushing to that branch is the only thing that updates it.
+and comes in two versions that share everything except where the Java backend runs.
+
+## Free version
+
+```text
+Browser -> Worker (free) -> website files
+                         -> Render (free): the Java backend -> Supabase (free)
+```
+
+Both halves are set up from the [CloudPilot](https://github.com/vamshiearth/CloudPilot/tree/cloudflare/cloudflare)
+repository: `render.yaml` there creates this backend, and its "Free sites" workflow deploys this website.
+Render redeploys the backend by itself after a push. For a change to the website, run "Free sites" there.
+
+Good to know:
+
+- A free backend stops after 15 quiet minutes. The Worker holds the next request until it is up again.
+- All free services in a Render workspace share 750 hours a month. If they run out, all of them stop until next month.
+- Supabase pauses a free project after a week without activity. It can be turned on again in the dashboard.
+
+To review pull requests, the free version needs its own GitHub App too, as described under "The GitHub App" below.
+Put the values in Render instead, under the names `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY_PEM`, `GITHUB_WEBHOOK_SECRET`,
+`GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET`, with the site address as `OAUTH_API_BASE` and `FRONTEND_URL`.
+The webhook secret is also needed in the CloudPilot repository, as `APP_WEBHOOK_SECRET`, because the Worker checks it.
+
+## Paid version
+
+The backend runs on Cloudflare too, in a container. It wakes faster, and needs the Workers Paid plan.
 
 ```text
 Browser -> Worker -> website files (frontend/dist)
@@ -11,7 +37,7 @@ Browser -> Worker -> website files (frontend/dist)
 The container starts on the first request and stops after a quiet period, so the first visit
 after a break has to wait for it. There is never more than one instance.
 
-## Deploying
+### Deploying
 
 Every push to `cloudflare` runs `.github/workflows/cloudflare.yml`. It builds everything, tries the
 container against a database set up like Supabase, and then deploys. It needs these repository secrets
@@ -29,7 +55,7 @@ first deploy and stored only as Worker secrets.
 
 The three apps share one Supabase project. Each has its own schema and its own login, which cannot read the others.
 
-## The GitHub App
+### The GitHub App
 
 A GitHub App sends its events to one address, so this deployment needs its own App. Leave the existing one alone.
 Without these secrets the site still runs, but it reviews nothing and nobody can sign in.
@@ -52,7 +78,7 @@ If the App is installed on a repository that also has the old one, each pull req
 The Worker checks the signature of each webhook, stores it and answers at once. The container then gets it when
 it is awake, because GitHub gives up after 10 seconds and does not send an event again.
 
-## Good to know
+### Good to know
 
 - Wrangler prints a notice that this way of scheduling containers is being replaced. It still works.
   Moving later is safe, because all data is in Supabase.
