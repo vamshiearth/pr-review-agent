@@ -203,7 +203,7 @@ public class ReviewService {
         if (found.stream().noneMatch(f -> Objects.equals(f.line, draft.line()) && f.category == draft.category()))
           found.add(finding(draft, ScoringMode.RULES));
       outcomes.add(new FileOutcome(file, found, new ReviewTrace.FileResult(file.path(), ScoringMode.LLM, answer.attempts(),
-          millisSince(start), answer.providerMs(), null, null, number)));
+          millisSince(start), answer.providerMs(), null, null, number, answer.reader())));
     }
     return new GroupOutcome(outcomes, answer.attempts());
   }
@@ -212,7 +212,8 @@ public class ReviewService {
     var found = rules.reviewFile(file, config).stream().map(draft -> finding(draft, ScoringMode.RULES)).toList();
     return new FileOutcome(file, found, new ReviewTrace.FileResult(file.path(), ScoringMode.RULES,
         answer == null ? 0 : answer.attempts(), millisSince(start), answer == null ? 0 : answer.providerMs(),
-        answer == null ? null : answer.httpStatus(), answer == null ? null : answer.failure(), group));
+        answer == null ? null : answer.httpStatus(), answer == null ? null : answer.failure(), group,
+        answer == null ? null : answer.reader()));
   }
 
   /** Files that fit into one AI request. Neighbours stay together, because they often belong together. */

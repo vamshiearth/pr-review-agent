@@ -26,9 +26,17 @@ public record ReviewTrace(boolean llmConfigured, Integer eligibleFiles, List<Fil
     this(llmConfigured, eligibleFiles, files, timingsMs, null, List.of());
   }
 
-  /** @param group files with the same number were read in one AI request */
+  /**
+   * @param group  files with the same number were read in one AI request
+   * @param reader the AI that was asked, such as Claude. Null in older reviews, or when none was.
+   */
   public record FileResult(String path, ScoringMode engine, int attempts, long elapsedMs,
-                           long providerMs, Integer httpStatus, String failure, Integer group) {
+                           long providerMs, Integer httpStatus, String failure, Integer group, String reader) {
+    public FileResult(String path, ScoringMode engine, int attempts, long elapsedMs, long providerMs,
+                      Integer httpStatus, String failure, Integer group) {
+      this(path, engine, attempts, elapsedMs, providerMs, httpStatus, failure, group, null);
+    }
+
     public FileResult(String path, ScoringMode engine, int attempts, long elapsedMs, long providerMs,
                       Integer httpStatus, String failure) {
       this(path, engine, attempts, elapsedMs, providerMs, httpStatus, failure, null);

@@ -14,6 +14,9 @@ public interface LlmAdapter {
 
   String model();
 
+  /** What people call it: Claude, Gemini, or just AI. */
+  default String name() { return "AI"; }
+
   /** The findings per file, in the order of the request. An empty list means the file is fine. */
   List<List<FindingDraft>> review(Request request) throws Exception;
 }

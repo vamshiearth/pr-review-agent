@@ -38,6 +38,7 @@ public class RulesEngine {
       "rejectUnauthorized\\s*:\\s*false|\\bverify\\s*=\\s*False\\b|InsecureSkipVerify\\s*:\\s*true|NODE_TLS_REJECT_UNAUTHORIZED");
   private static final Pattern EMPTY_CATCH = Pattern.compile("\\bcatch\\s*(?:\\([^)]*\\))?\\s*\\{\\s*\\}|^\\s*except\\b[^:]*:\\s*pass\\s*$");
   private static final Pattern OPEN_CATCH = Pattern.compile("\\bcatch\\s*(?:\\([^)]*\\))?\\s*\\{\\s*$");
+  private static final Pattern OPEN_EXCEPT = Pattern.compile("^\\s*except\\b[^:]*:\\s*$");
   private static final Pattern STRING_COMPARE = Pattern.compile("([\\w.]+(?:\\(\\))?)\\s*(==|!=)\\s*(\"[^\"]*\")");
   private static final Pattern MONEY = Pattern.compile(
       "\\b(?:double|float)\\s+\\w*(?:price|amount|total|cost|balance|tax)\\w*\\b", CASE_INSENSITIVE);
@@ -91,8 +92,9 @@ public class RulesEngine {
         if (java && MONEY.matcher(text).find())
           add.finding(Severity.WARNING, Category.CORRECTNESS, "A double can't hold every cent, so sums drift. Use BigDecimal, or whole cents in a long.");
       }
-      boolean swallowed = EMPTY_CATCH.matcher(text).find()
-          || OPEN_CATCH.matcher(text).find() && i + 1 < lines.size() && lines.get(i + 1).text().strip().startsWith("}");
+      String next = i + 1 < lines.size() ? lines.get(i + 1).text().strip() : "";
+      boolean swallowed = EMPTY_CATCH.matcher(text).find() || OPEN_CATCH.matcher(text).find() && next.startsWith("}")
+          || OPEN_EXCEPT.matcher(text).find() && next.equals("pass");
       if (swallowed)
         add.finding(Severity.WARNING, Category.CORRECTNESS, "The error disappears here, so nobody will know that it happened. Log it or handle it.");
       if (java) {

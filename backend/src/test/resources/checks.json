@@ -203,6 +203,18 @@
   ]
  },
  {
+  "name": "except and pass on two lines",
+  "path": "app/jobs.py",
+  "patch": "@@ -1,0 +1,5 @@\n+try:\n+    send(mail)\n+except Exception:\n+    pass\n+print_nothing()",
+  "found": [
+   {
+    "line": 3,
+    "severity": "WARNING",
+    "category": "CORRECTNESS"
+   }
+  ]
+ },
+ {
   "name": "Strings compared as objects",
   "path": "src/Order.java",
   "patch": "@@ -1,0 +1,1 @@\n+    if (order.status() == \"PAID\") ship(order);",

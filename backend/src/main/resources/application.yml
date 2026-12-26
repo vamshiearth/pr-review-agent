@@ -7,6 +7,8 @@ spring:
     password: ${DATABASE_PASSWORD:pragent}
   jpa: { hibernate: { ddl-auto: validate }, open-in-view: false }
   flyway: { enabled: true }
+  # Errors as {status, detail}. The website shows our own sentences, and never a message from inside the server.
+  mvc: { problemdetails: { enabled: true } }
 server:
   port: ${PORT:8080}
 pragent:
@@ -16,6 +18,10 @@ pragent:
     webhook-secret: ${GITHUB_WEBHOOK_SECRET:}
     api-base: ${GITHUB_API_BASE:https://api.github.com}
     install-url: ${GITHUB_APP_INSTALL_URL:https://github.com/apps/vamshi-pr-review-agent/installations/new}
+  claude:
+    api-key: ${ANTHROPIC_API_KEY:}
+    base-url: ${ANTHROPIC_BASE_URL:https://api.anthropic.com}
+    model: ${CLAUDE_MODEL:claude-sonnet-5-6}
   llm:
     api-key: ${LLM_API_KEY:}
     base-url: ${LLM_BASE_URL:https://api.openai.com/v1}

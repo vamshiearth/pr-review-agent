@@ -23,6 +23,7 @@ class LlmReviewerTest {
   private final ProviderPolicy policy = new ProviderPolicy(2, 60000, 2, 100, 3000);
   private final RequestGate gate = new RequestGate(policy, clock::get, this::sleep);
   private final LlmReviewer reviewer = new LlmReviewer(adapter, policy, gate, this::sleep);
+  { when(adapter.isConfigured()).thenReturn(true); }
   private void sleep(long ms) { sleeps.add(ms); clock.addAndGet(ms); }
   private LlmReviewer.Answer attempt() { return reviewer.review(4, 1, request, () -> null); }
 
@@ -137,7 +138,7 @@ class LlmReviewerTest {
         return List.of(List.of());
       } finally { active.decrementAndGet(); }
     });
-    var service = new LlmReviewer(adapter, policy);
+    var service = new LlmReviewer(List.of(adapter), policy);
     try (var pool = Executors.newFixedThreadPool(8)) {
       var replies = new ArrayList<Future<LlmReviewer.Answer>>();
       for (int i=0; i<8; i++) {
@@ -147,5 +148,45 @@ class LlmReviewerTest {
       for (var reply : replies) assertTrue(reply.get(5, TimeUnit.SECONDS).valid());
     }
     assertEquals(2, peak.get());
+  }
+
+  @Test void theNextProviderReadsWhatTheFirstOneCouldNot() throws Exception {
+    var backup = mock(LlmAdapter.class);
+    when(backup.isConfigured()).thenReturn(true);
+    when(adapter.name()).thenReturn("Claude");
+    when(backup.name()).thenReturn("Gemini");
+    when(adapter.review(request)).thenThrow(HttpClientErrorException.create(HttpStatusCode.valueOf(402), "", HttpHeaders.EMPTY,
+        "{\"error\":{\"type\":\"billing_error\"}}".getBytes(StandardCharsets.UTF_8), null));
+    when(backup.review(request)).thenReturn(List.of(List.of()));
+    var both = new LlmReviewer(List.of(adapter, backup), new ProviderPolicy(2, 60000, 2, 1, 5));
+    for (int i = 0; i < 3; i++) {
+      var answer = both.review(1, 1, request, () -> null);
+      assertTrue(answer.valid());
+      assertEquals("Gemini", answer.reader());
+    }
+    // An empty account is asked once, not for every group. The other one still answers, so nobody is resting.
+    verify(adapter, times(1)).review(request);
+    assertEquals(0, both.restingMs());
+    assertEquals("Claude", both.name());
+  }
+
+  @Test void whenNobodyAnswersTheFirstReasonCounts() throws Exception {
+    var backup = mock(LlmAdapter.class);
+    when(backup.isConfigured()).thenReturn(true);
+    when(adapter.name()).thenReturn("Claude");
+    when(adapter.review(request)).thenThrow(new InvalidModelResponse());
+    when(backup.review(request)).thenThrow(new HttpClientErrorException(HttpStatus.BAD_REQUEST));
+    var answer = new LlmReviewer(List.of(adapter, backup), new ProviderPolicy(2, 60000, 0, 1, 5)).review(1, 1, request, () -> null);
+    assertEquals("INVALID_RESPONSE", answer.failure());
+    assertEquals("Claude", answer.reader());
+    assertEquals(2, answer.attempts());
+  }
+
+  @Test void anAccountThatReachedItsLimitIsLeftAlone() throws Exception {
+    when(adapter.review(request)).thenThrow(HttpClientErrorException.create(HttpStatus.TOO_MANY_REQUESTS, "", HttpHeaders.EMPTY,
+        "{\"error\":{\"type\":\"rate_limit_error\",\"details\":{\"error_code\":\"enforced_spend_limit_reached\"}}}".getBytes(StandardCharsets.UTF_8), null));
+    assertEquals(1, attempt().attempts());
+    assertEquals("PROVIDER_COOLDOWN", attempt().failure());
+    assertTrue(reviewer.restingMs() > 0);
   }
 }

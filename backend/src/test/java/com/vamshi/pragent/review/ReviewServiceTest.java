@@ -73,7 +73,7 @@ class ReviewServiceTest {
     var props = new AppProperties(null, null, new AppProperties.Review(12000, 50, 10, 30000, 6, 25),
         new AppProperties.Oauth("", "", "", "https://site.example/"), null);
     new ReviewService(jobs, findings, pullRequests, mock(RepositoryRecordRepository.class), gh, new DiffParser(), new RulesEngine(),
-        new LlmReviewer(adapter, new ProviderPolicy(8, 60000, 0, 1, 2)), mock(PatternRetriever.class), mock(RepoIndexer.class),
+        new LlmReviewer(List.of(adapter), new ProviderPolicy(8, 60000, 0, 1, 2)), mock(PatternRetriever.class), mock(RepoIndexer.class),
         new RiskScorer(), props, executor).runReview(1L);
   }
 

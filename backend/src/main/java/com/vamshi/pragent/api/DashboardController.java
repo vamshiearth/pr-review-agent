@@ -68,14 +68,14 @@ public class DashboardController {
   @GetMapping("/health")
   public Map<String, String> health() { return Map.of("status", "ok", "service", "pr-review-agent"); }
 
-  public record Ai(boolean on, String model, long restingSeconds) {}
+  public record Ai(boolean on, String name, String model, long restingSeconds) {}
 
   public record Status(Ai ai, long waiting, boolean signIn, String installUrl, String example) {}
 
   @GetMapping("/status")
   public Status status() {
     boolean on = llm.isConfigured();
-    return new Status(new Ai(on, on ? llm.model() : null, on ? llm.restingMs() / 1000 : 0), jobs.countByStatusIn(UNFINISHED),
+    return new Status(new Ai(on, on ? llm.name() : null, on ? llm.model() : null, on ? llm.restingMs() / 1000 : 0), jobs.countByStatusIn(UNFINISHED),
         props.oauth() != null && props.oauth().configured(), props.github().installUrl(), scope.owner());
   }
 

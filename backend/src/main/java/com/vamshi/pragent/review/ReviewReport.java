@@ -89,15 +89,20 @@ final class ReviewReport {
     if (c.reviewedFiles() == 0) return "";
     String text;
     if (!trace.llmConfigured()) text = "The AI is switched off, so fixed checks read every file.";
-    else if (c.rulesFiles() == 0) text = "The AI read " + (c.reviewedFiles() == 1 ? "the file." : "all " + c.reviewedFiles() + " files.");
+    else if (c.rulesFiles() == 0) text = who() + " read " + every(c.reviewedFiles()) + ".";
     else {
-      text = c.llmFiles() == 0 ? "The AI did not answer, so fixed checks read " + (c.reviewedFiles() == 1 ? "the file" : "all " + c.reviewedFiles() + " files")
-          : "The AI read " + c.llmFiles() + " of " + c.reviewedFiles() + " files. Fixed checks read the other " + c.rulesFiles();
+      text = c.llmFiles() == 0 ? who() + " did not answer, so fixed checks read " + every(c.reviewedFiles())
+          : who() + " read " + c.llmFiles() + " of " + c.reviewedFiles() + " files. Fixed checks read the other " + c.rulesFiles();
       text += " (" + reason() + ").";
     }
     int left = trace.eligibleFiles() == null ? 0 : trace.eligibleFiles() - c.reviewedFiles();
     if (left > 0) text += " " + count(left, "more file") + (left == 1 ? " was" : " were") + " not read, because a review stops at " + c.reviewedFiles() + ".";
     return text;
+  }
+
+  private String who() {
+    var readers = trace.files().stream().map(ReviewTrace.FileResult::reader).filter(Objects::nonNull).distinct().toList();
+    return readers.size() == 1 && !readers.getFirst().equals("AI") ? readers.getFirst() : "The AI";
   }
 
   private String reason() {
@@ -115,6 +120,8 @@ final class ReviewReport {
       default -> "it had an error";
     };
   }
+
+  private static String every(int files) { return files == 1 ? "the file" : files == 2 ? "both files" : "all " + files + " files"; }
 
   private static String count(long n, String what) { return n + " " + what + (n == 1 ? "" : "s"); }
 }
