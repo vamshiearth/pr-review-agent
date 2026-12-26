@@ -45,6 +45,7 @@ code, pre, kbd { font-family: var(--print); font-size: .84em; }
 .link:hover { text-decoration-thickness: 2px; }
 
 .logo { display: inline-flex; align-items: center; gap: 11px; font: 700 15.5px/1 var(--print); letter-spacing: -.03em; white-space: nowrap; }
+.logo svg { flex: none; }
 
 /* the reviewer's pencil */
 .mark { position: absolute; overflow: visible; fill: none; stroke: var(--red); stroke-linecap: round; stroke-linejoin: round; pointer-events: none; visibility: hidden; }
