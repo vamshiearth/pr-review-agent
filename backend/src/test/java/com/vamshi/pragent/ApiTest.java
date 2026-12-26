@@ -94,7 +94,8 @@ class ApiTest {
   }
 
   ResultActions ask(String path, String auth) throws Exception {
-    return mvc.perform(auth == null ? get(path) : get(path).header("Authorization", auth));
+    var request = get(java.net.URI.create(path)); // keeps %23 as it is
+    return mvc.perform(auth == null ? request : request.header("Authorization", auth));
   }
 
   // ---- who sees what

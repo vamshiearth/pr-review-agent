@@ -84,7 +84,7 @@ class ReviewRecoveryTest {
   @Test void reviewPostedJustBeforeTheInterruptionIsNotPostedAgain() throws Exception {
     Long id = job(JobStatus.RUNNING, 1, "abc123");
     goQuiet(id);
-    when(gh.findReview(42L, "owner/repo", 8, "<!-- pr-review-agent job " + id + " -->")).thenReturn(77L);
+    when(gh.findReview(42L, "owner/repo", 7, "<!-- pr-review-agent job " + id + " -->")).thenReturn(77L);
 
     dispatcher.recover();
 
