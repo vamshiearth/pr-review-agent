@@ -78,7 +78,7 @@
 .review-sum > div { flex: 1 1 420px; color: var(--quiet); }
 .verdict { font-size: 20px; font-weight: 600; color: var(--ink); }
 .found-list { margin: 4px 0 26px; }
-.found-list ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr)); gap: 0 30px; }
+.found-list ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: 0 30px; }
 .found-list button { display: grid; grid-template-columns: 74px 162px minmax(0, 1fr); gap: 10px; width: 100%; min-height: 42px; align-items: center; text-align: left; border-bottom: 1px solid var(--line); }
 .found-list button:hover, .found-list button[aria-current] { background: var(--paper); }
 .found-list code { color: var(--quiet); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
