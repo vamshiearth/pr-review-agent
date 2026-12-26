@@ -24,7 +24,6 @@
 .lgtm { position: relative; display: inline-block; color: #14171b; }
 .lgtm .strike { left: -3%; top: 44%; width: 106%; height: 24%; stroke: #c11c14; mix-blend-mode: multiply; }
 .opening p { margin-top: 26px; max-width: 30em; font-size: clamp(17px, 1.3vw, 20px); font-weight: 500; }
-.opening .actions, .actions { display: flex; flex-wrap: wrap; gap: 12px; }
 .opening .actions { margin-top: 30px; }
 .slip { left: var(--gutter); bottom: 12vh; width: min(400px, calc(100vw - var(--gutter) * 2)); padding: 28px 28px 30px; background: #fff; color: #16191e; box-shadow: 0 1px 1px #1a2a3520, 6px 10px 14px #1a2a3526, 26px 44px 70px #1a2a3540; visibility: hidden; }
 .site .slip h2 { font: 700 23px/1.22 var(--print); letter-spacing: -.055em; }

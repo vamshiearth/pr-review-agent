@@ -113,7 +113,7 @@ export function ReviewPage({ id }: { id: number }) {
         </div>
         <p className="actions">
           {review.url && <a className="button" href={review.url}>Open on GitHub<ArrowUpRight size={17} /></a>}
-          {(data.canRerun || (api.example && review.state === 'OPEN' && !reading(review))) && <button type="button" className="button plain" onClick={again}><RotateCw size={16} />Review again</button>}
+          {(data.canRerun || (api.example && review.state === 'OPEN')) && !reading(review) && <button type="button" className="button plain" onClick={again}><RotateCw size={16} />Review again</button>}
           {!session && !api.example && review.state === 'OPEN' && <button type="button" className="button plain" onClick={signIn}>Sign in to review again</button>}
         </p>
       </div>
