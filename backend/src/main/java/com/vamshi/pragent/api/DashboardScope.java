@@ -1,38 +1,51 @@
 package com.vamshi.pragent.api;
-import com.vamshi.pragent.config.AppProperties; import com.vamshi.pragent.domain.AppUser; import com.vamshi.pragent.repo.AppUserRepository;
+
+import com.vamshi.pragent.config.AppProperties;
+import com.vamshi.pragent.domain.*;
+import com.vamshi.pragent.repo.InstallationRepository;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
-import java.util.Optional;
-/** Decides whose installations a dashboard request may see.
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
+
+/**
+ * Decides what a request may see. Anyone can install the app, so this keeps their data apart:
  *
- *  The dashboard read API used to return every installation's data to
- *  anyone ("public for the portfolio demo"). Now that the GitHub App is
- *  public and strangers can install it, that would leak other people's
- *  repo names, PR titles and findings. Scoping rule:
- *   - a request carrying a valid GitHub OAuth session token sees ONLY the
- *     installations whose account login is that user's GitHub login;
- *   - any other request (anonymous, or an invalid/expired token) sees ONLY
- *     the app owner's own installations, so the portfolio demo keeps
- *     working without exposing anyone else.
- *  Installations are matched to users by GitHub login
- *  (Installation.accountLogin vs AppUser.login, case-insensitive), which is
- *  the owner link the data model already carries. */
+ * - someone who signed in sees their own account, and organizations where they installed the app;
+ * - everyone else sees the public repositories of the owner of this site, as an example.
+ */
 @Component
 public class DashboardScope {
-  static final String DEFAULT_OWNER_LOGIN = "vamshiearth";
-  private final AppUserRepository users; private final String ownerLogin;
-  public DashboardScope(AppUserRepository users, AppProperties props){
-    this.users = users;
-    String configured = props.dashboard() == null ? null : props.dashboard().ownerLogin();
-    this.ownerLogin = (configured == null || configured.isBlank()) ? DEFAULT_OWNER_LOGIN : configured.trim();
+  private final InstallationRepository installations;
+  private final Sessions sessions;
+  private final String owner;
+
+  public DashboardScope(InstallationRepository installations, Sessions sessions, AppProperties props) {
+    this.installations = installations;
+    this.sessions = sessions;
+    String login = props.dashboard() == null ? null : props.dashboard().ownerLogin();
+    this.owner = login == null || login.isBlank() ? "vamshiearth" : login.strip();
   }
-  /** The GitHub login whose installations the caller may see. Never null:
-   *  the signed-in user's own login, or the owner's login when anonymous. */
-  public String visibleAccountLogin(String authorizationHeader){
-    return byToken(authorizationHeader).map(u -> u.login).orElse(ownerLogin);
+
+  /** @param user null for a visitor */
+  public record Viewer(AppUser user, List<Installation> installations) {
+    public boolean signedIn() { return user != null; }
+
+    public List<Long> ids() { return installations.stream().map(installation -> installation.id).toList(); }
+
+    public boolean sees(RepositoryRecord repo) {
+      return repo != null && repo.installation != null && ids().contains(repo.installation.id) && (signedIn() || !repo.isPrivate);
+    }
   }
-  public String ownerLogin(){ return ownerLogin; }
-  private Optional<AppUser> byToken(String auth){
-    if(auth == null || !auth.startsWith("Bearer ")) return Optional.empty();
-    return users.findBySessionToken(auth.substring(7));
+
+  public Viewer viewer(String authorization) {
+    var user = sessions.user(authorization);
+    if (user.isPresent()) return new Viewer(user.get(), installations.visibleTo(user.get().login));
+    // Showing the example to someone whose session has ended would look like their own data.
+    if (authorization != null && !authorization.isBlank()) throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Please sign in again");
+    return new Viewer(null, installations.findByAccountLoginIgnoreCaseAndRemovedAtIsNull(owner));
   }
+
+  public String owner() { return owner; }
 }

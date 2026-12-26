@@ -39,8 +39,8 @@ class GitHubAppAuthTest {
     generator.initialize(2048);
     String key = Base64.getEncoder().encodeToString(generator.generateKeyPair().getPrivate().getEncoded());
     auth = new GitHubAppAuth(new AppProperties(
-        new AppProperties.Github("1", key, "secret", "http://localhost:" + server.getAddress().getPort()),
-        null, null, null, null, null));
+        new AppProperties.Github("1", key, "secret", "http://localhost:" + server.getAddress().getPort(), ""),
+        null, null, null, null));
   }
 
   @AfterEach void stop() { server.stop(0); }

@@ -1,28 +1,45 @@
 package com.vamshi.pragent.indexing;
-import com.vamshi.pragent.domain.RepositoryRecord; import com.vamshi.pragent.repo.*;
-import org.springframework.data.domain.PageRequest; import org.springframework.stereotype.Service; import java.util.*;
-/** Retrieves existing repo patterns relevant to a changed file.
- *  Fallback implementation: keyword search over indexed chunks (service /
- *  repository / transactional conventions). Output is injected into the LLM
- *  prompt and cited in findings as patternReference. */
-@Service public class PatternRetriever {
-  public static final String NO_PATTERNS="(no indexed repo patterns yet — run indexing or this is a first review)";
-  private final RepoChunkRepository chunks;
-  public PatternRetriever(RepoChunkRepository c){ chunks=c; }
-  /** Resolve once on the review thread before submitting any file tasks. */
-  public boolean hasPatterns(RepositoryRecord repo) {
-    return chunks.existsByRepository(repo);
-  }
 
-  public String contextFor(RepositoryRecord repo, String changedPath) {
-    List<String> keys = changedPath.contains("Controller")? List.of("@Transactional","Service","repository")
-      : changedPath.contains("Service")? List.of("@Transactional","findBy","EntityManager")
-      : List.of("class","Repository","Service");
-    StringBuilder sb=new StringBuilder(); int found=0;
-    for(String k: keys){ if(found>=3) break;
-      // LIMIT 3 in the query itself: the old derived query loaded EVERY
-      // matching chunk into memory just to keep the first 3.
-      for(var ch: chunks.findByRepositoryAndContentContainingIgnoreCase(repo,k,PageRequest.of(0,3))){
-      if(found>=3) break; sb.append("--- ").append(ch.filePath).append("\n").append(ch.content.substring(0,Math.min(600,ch.content.length()))).append("\n"); found++; } }
-    return sb.length()==0? NO_PATTERNS : sb.toString(); }
+import com.vamshi.pragent.domain.RepoChunk;
+import com.vamshi.pragent.domain.RepositoryRecord;
+import com.vamshi.pragent.repo.RepoChunkRepository;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.regex.Pattern;
+
+/**
+ * Shows the AI how this repository already does things: for a changed OrderController, the start of
+ * another controller. Only for repositories that turned on learn_from_repo.
+ */
+@Service
+public class PatternRetriever {
+  private static final Pattern KIND = Pattern.compile("([A-Z][a-z]+)(?:\\.\\w+)+$");
+  private static final int MAX_EXAMPLES = 3;
+  private static final int MAX_LENGTH = 700;
+  private final RepoChunkRepository chunks;
+
+  public PatternRetriever(RepoChunkRepository chunks) { this.chunks = chunks; }
+
+  public String contextFor(RepositoryRecord repo, List<String> changed) {
+    var kinds = new LinkedHashSet<String>();
+    for (String path : changed) {
+      var kind = KIND.matcher(path);
+      if (kind.find()) kinds.add(path.substring(kind.start(1))); // Controller.java
+    }
+    var examples = new ArrayList<RepoChunk>();
+    for (String kind : kinds) {
+      if (examples.size() == MAX_EXAMPLES) break;
+      chunks.findByRepositoryAndChunkIndexAndFilePathEndingWith(repo, 0, kind, PageRequest.of(0, MAX_EXAMPLES)).stream()
+          .filter(chunk -> !changed.contains(chunk.filePath)).findFirst().ifPresent(examples::add);
+    }
+    var text = new StringBuilder();
+    for (var example : examples)
+      text.append("--- ").append(example.filePath).append('\n')
+          .append(example.content, 0, Math.min(MAX_LENGTH, example.content.length())).append('\n');
+    return text.toString();
+  }
 }
