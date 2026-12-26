@@ -89,7 +89,7 @@ jobs:
           send "$signature" | grep "queued 202"
           send "$signature" | grep "duplicate delivery ignored 202"
           send "sha256=wrong" | grep " 401"
-          [ "$(psql postgresql://pragent_app:ci-only@localhost:5432/postgres -At -c "SELECT count(*) FROM pragent.webhook_deliveries")" = 1 ]
+          [ "$(psql postgresql://ci_super:ci-only@localhost:5432/postgres -At -c "SELECT count(*) FROM pragent.webhook_deliveries")" = 1 ]
           docker stats --no-stream --format 'Memory: {{.MemUsage}}' api | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Show the container log
