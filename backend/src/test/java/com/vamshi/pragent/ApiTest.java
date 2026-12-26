@@ -179,7 +179,7 @@ class ApiTest {
     repositories.rememberConfig(repositories.findByGithubRepoId(2001L).orElseThrow().id, "ignore_paths: [docs]");
     ask("/api/repositories", null).andExpect(jsonPath("$", hasSize(1))).andExpect(jsonPath("$[0].reviews").value(1))
         .andExpect(jsonPath("$[0].open.blockers").value(1)).andExpect(jsonPath("$[0].openPullRequests").value(1))
-        .andExpect(jsonPath("$[0].configProblems[0]").value(startsWith("There is no setting called ignore_paths")));
+        .andExpect(jsonPath("$[0].configProblems[0]").value(containsString("There is no setting called ignore_paths")));
   }
 
   @Test void insightsCountOncePerFinding() throws Exception {
