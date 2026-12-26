@@ -13,7 +13,8 @@ import './site.css'
 
 export default function Home() {
   const { data: status } = useData('status', (api) => api.status())
-  const reader = status?.ai.on && status.ai.name && status.ai.name !== 'AI' ? status.ai.name : null
+  // Only the main reader gets a mention here. The backup may be out of quota, and then the promise would be wrong.
+  const reader = status?.ai.on && status.ai.name === 'Claude' ? 'Claude' : null
   useEffect(() => startSmoothScroll(), [])
   return (
     <div className="site" id="top">
