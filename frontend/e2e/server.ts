@@ -32,7 +32,7 @@ export async function play(page: Page, { signedIn = false, empty = false } = {})
     const reply = special.get(path)
     if (reply) return reply(route)
     const json = (body: unknown, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) })
-    if (path === '/api/status') return json({ ai: { on: true, model: 'test', restingSeconds: 0 }, waiting: 0, signIn: true, installUrl: 'https://github.com/apps/test/installations/new', example: 'acme' })
+    if (path === '/api/status') return json({ ai: { on: true, model: 'test', restingSeconds: 0 }, waiting: 0, signIn: true, signInAt: 'http://server.test/auth/github', installUrl: 'https://github.com/apps/test/installations/new', example: 'acme' })
     if (path === '/api/me') return json({ login: 'sam', name: 'Sam Doe', avatarUrl: 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' })
     if (path === '/api/reviews') {
       const q = url.searchParams.get('q') ?? ''

@@ -6,6 +6,8 @@ ALTER TABLE findings ADD COLUMN carried BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE pull_requests ADD COLUMN state VARCHAR(20) NOT NULL DEFAULT 'OPEN';
 
 ALTER TABLE repositories ADD COLUMN is_private BOOLEAN NOT NULL DEFAULT FALSE;
+-- Nobody is shown a repository before GitHub has said that it is public. The server asks a minute after it starts.
+UPDATE repositories SET is_private = TRUE;
 ALTER TABLE repositories ADD COLUMN config_text VARCHAR(10000);
 ALTER TABLE repositories ADD COLUMN indexed_at TIMESTAMP;
 
@@ -18,7 +20,7 @@ ALTER TABLE review_jobs ADD COLUMN ai_files INT;
 UPDATE review_jobs SET
   files = jsonb_array_length(trace -> 'files'),
   ai_files = (SELECT count(*) FROM jsonb_array_elements(trace -> 'files') file WHERE file ->> 'engine' = 'LLM')
-WHERE trace IS NOT NULL;
+WHERE jsonb_typeof(trace -> 'files') = 'array';
 
 -- A review that a newer push made pointless did not fail.
 UPDATE review_jobs SET status = 'REPLACED', error_message = NULL

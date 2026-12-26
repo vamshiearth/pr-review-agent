@@ -1,6 +1,7 @@
 package com.vamshi.pragent.github;
 
 import com.vamshi.pragent.config.AppProperties;
+import com.vamshi.pragent.domain.Enums.PullRequestState;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -53,6 +54,24 @@ public class GitHubClient {
   }
 
   /** One changed file, with the part of the diff that GitHub shows for it. */
+  /** @param isPrivate true unless GitHub says that everybody may see the repository */
+  public record PullRequest(PullRequestState state, boolean isPrivate) {}
+
+  /** How a pull request is doing now, or null when it is gone. */
+  public PullRequest pullRequest(long installation, String repo, int number) throws Exception {
+    try {
+      Map<?, ?> pr = client(installation).get().uri(REPO + "/pulls/{number}", values(repo, number)).retrieve().body(Map.class);
+      if (pr == null) return null;
+      var state = !"closed".equals(pr.get("state")) ? PullRequestState.OPEN
+          : pr.get("merged_at") != null ? PullRequestState.MERGED : PullRequestState.CLOSED;
+      boolean isPublic = pr.get("base") instanceof Map<?, ?> base && base.get("repo") instanceof Map<?, ?> into
+          && Boolean.FALSE.equals(into.get("private"));
+      return new PullRequest(state, !isPublic);
+    } catch (HttpClientErrorException.NotFound ex) {
+      return null;
+    }
+  }
+
   public record ChangedFile(String path, String status, String patch) {}
 
   public String fetchDiff(long installation, String repo, int number) throws Exception {

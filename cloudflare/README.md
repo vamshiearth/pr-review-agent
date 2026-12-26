@@ -10,9 +10,11 @@ Browser -> Worker (free) -> website files
                          -> Render (free): the Java backend -> Supabase (free)
 ```
 
-Both halves are set up from the [CloudPilot](https://github.com/vamshiearth/CloudPilot/tree/cloudflare/cloudflare)
-repository: `render.yaml` there creates this backend, and its "Free sites" workflow deploys this website.
-Render redeploys the backend by itself after a push. For a change to the website, run "Free sites" there.
+Every push to `main` updates both halves by itself: Cloudflare builds the website, and Render builds the backend
+`pr-review-agent-api`, which has the GitHub App and the reviews. (`BACKEND_URL` in `wrangler.free.jsonc` says which one.)
+
+The [CloudPilot](https://github.com/vamshiearth/CloudPilot/tree/cloudflare/cloudflare) repository can also set up a second,
+empty backend with `render.yaml`, from the `cloudflare` branch and with its data in Supabase.
 
 Good to know:
 

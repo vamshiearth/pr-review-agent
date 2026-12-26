@@ -45,4 +45,4 @@ pragent:
     client-id: ${GITHUB_OAUTH_CLIENT_ID:}
     client-secret: ${GITHUB_OAUTH_CLIENT_SECRET:}
     api-base: ${OAUTH_API_BASE:https://pr-review-agent-api-0b1j.onrender.com}
-    frontend-url: ${FRONTEND_URL:https://vamshi-pr-review-agent.netlify.app}
+    frontend-url: ${FRONTEND_URL:https://pr-review-agent.vamshiboston.workers.dev}

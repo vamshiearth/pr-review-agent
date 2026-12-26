@@ -70,13 +70,17 @@ public class DashboardController {
 
   public record Ai(boolean on, String name, String model, long restingSeconds) {}
 
-  public record Status(Ai ai, long waiting, boolean signIn, String installUrl, String example) {}
+  /**
+   * @param signInAt where signing in starts. GitHub sends people back to the address of this server, and the cookie that
+   *                 proves it was them has to be there already, so it can't start at an address that only forwards to it.
+   */
+  public record Status(Ai ai, long waiting, boolean signIn, String signInAt, String installUrl, String example) {}
 
   @GetMapping("/status")
   public Status status() {
-    boolean on = llm.isConfigured();
+    boolean on = llm.isConfigured(), signIn = props.oauth() != null && props.oauth().configured();
     return new Status(new Ai(on, on ? llm.name() : null, on ? llm.model() : null, on ? llm.restingMs() / 1000 : 0), jobs.countByStatusIn(UNFINISHED),
-        props.oauth() != null && props.oauth().configured(), props.github().installUrl(), scope.owner());
+        signIn, signIn ? props.oauth().apiBase().replaceFirst("/+$", "") + "/auth/github" : null, props.github().installUrl(), scope.owner());
   }
 
   // ---- reviews

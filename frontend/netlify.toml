@@ -1,4 +1,4 @@
-# Deploy the frontend directory as the Netlify project root.
+# The website lives on Cloudflare. This address forwards to it, with a snippet in Netlify's settings.
 [build]
   command = "npm run build"
   publish = "dist"

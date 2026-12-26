@@ -15,5 +15,5 @@
   },
   "durable_objects": { "bindings": [{ "name": "INBOX", "class_name": "Inbox" }] },
   "migrations": [{ "tag": "free-1", "new_sqlite_classes": ["Inbox"] }],
-  "vars": { "BACKEND_URL": "https://pr-review-agent-free-api.onrender.com" }
+  "vars": { "BACKEND_URL": "https://pr-review-agent-api-0b1j.onrender.com" }
 }

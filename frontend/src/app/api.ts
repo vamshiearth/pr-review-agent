@@ -39,7 +39,11 @@ export function setSession(token: string | null) {
   cache.clear()
   session.set(token)
 }
-export const signIn = () => { window.location.href = `${BASE}/auth/github` }
+/** Asking first also wakes a sleeping server, so nobody lands on the waiting page of its host. */
+export async function signIn() {
+  const status = await server.status().catch(() => null)
+  window.location.href = status?.signInAt ?? `${BASE}/auth/github`
+}
 export async function signOut() {
   await call('/api/auth/logout', { method: 'POST' }).catch(() => {})
   setSession(null)

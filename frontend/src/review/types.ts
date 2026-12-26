@@ -35,7 +35,7 @@ export type Insights = {
   reviews: { id: number; repo: string; number: number; at: string; risk: number | null; files: number | null; aiFiles: number | null; seconds: number }[]
   categories: { category: Category; severity: Severity; count: number }[]
 }
-export type ServiceStatus = { ai: { on: boolean; name?: string | null; model: string | null; restingSeconds: number }; waiting: number; signIn: boolean; installUrl: string; example: string }
+export type ServiceStatus = { ai: { on: boolean; name?: string | null; model: string | null; restingSeconds: number }; waiting: number; signIn: boolean; signInAt?: string | null; installUrl: string; example: string }
 export type Me = { login: string; name: string; avatarUrl: string }
 
 export const SEVERITIES: Severity[] = ['BLOCKER', 'WARNING', 'NIT']

@@ -27,6 +27,10 @@ public interface RepositoryRecordRepository extends JpaRepository<RepositoryReco
   @Query("update RepositoryRecord r set r.indexedAt = :when where r.id = :id")
   void rememberIndexed(@Param("id") Long id, @Param("when") Instant when);
 
+  @Transactional @Modifying(clearAutomatically = true)
+  @Query("update RepositoryRecord r set r.isPrivate = :hidden where r.id = :id")
+  void setPrivate(@Param("id") Long id, @Param("hidden") boolean hidden);
+
   @Modifying @Query("delete from RepositoryRecord r where r.installation = :installation")
   void deleteByInstallation(@Param("installation") Installation installation);
 }

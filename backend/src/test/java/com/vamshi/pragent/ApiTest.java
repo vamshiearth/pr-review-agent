@@ -263,4 +263,20 @@ class ApiTest {
     assertTrue(repositories.findByGithubRepoId(2002L).isEmpty() && installations.findByGithubInstallationId(1002L).isEmpty());
     assertTrue(jobs.existsById(ownerJob));
   }
+
+  @Test void whatGitHubDidNotTellUsIsAskedFor() throws Exception {
+    pullRequests.findAll().forEach(pr -> pullRequests.setState(pr.id, PullRequestState.OPEN, Instant.now().minus(Duration.ofHours(2))));
+    when(gh.pullRequest(1001L, "vamshiearth/CloudPilot", 11)).thenReturn(new GitHubClient.PullRequest(PullRequestState.MERGED, false));
+    when(gh.pullRequest(1001L, "vamshiearth/diary", 33)).thenReturn(new GitHubClient.PullRequest(PullRequestState.OPEN, false));
+    when(gh.pullRequest(1002L, "someoneelse/secretproj", 22)).thenThrow(new IllegalStateException("no access"));
+    housekeeping.refresh();
+    assertEquals(PullRequestState.MERGED, pullRequests.stateOf(jobs.findById(ownerJob).orElseThrow().pullRequest.id));
+    assertFalse(repositories.findByGithubRepoId(2003L).orElseThrow().isPrivate);
+    assertTrue(repositories.findByGithubRepoId(2002L).orElseThrow().isPrivate);
+    // Asked a moment ago, so not again. Only the one that failed is.
+    clearInvocations(gh);
+    housekeeping.refresh();
+    verify(gh, never()).pullRequest(eq(1001L), anyString(), anyInt());
+    verify(gh).pullRequest(1002L, "someoneelse/secretproj", 22);
+  }
 }

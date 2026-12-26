@@ -101,6 +101,7 @@ class LlmReviewerTest {
     clock.addAndGet(RequestGate.REST_MS);
     assertEquals(0, reviewer.restingMs());
     reset(adapter);
+    when(adapter.isConfigured()).thenReturn(true);
     when(adapter.review(request)).thenReturn(List.of(List.of()));
     assertTrue(attempt().valid());
   }

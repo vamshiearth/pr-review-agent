@@ -67,6 +67,14 @@ test('coming back from GitHub signs in, and the key does not stay in the address
   expect(await page.evaluate(() => localStorage.getItem('pr-review-agent.session'))).toBeNull()
 })
 
+test('signing in starts at the address that GitHub sends people back to', async ({ page }) => {
+  await play(page)
+  await page.route('http://server.test/**', (route) => route.fulfill({ status: 200, contentType: 'text/html', body: '<h1>GitHub</h1>' }))
+  await page.goto('/#/reviews')
+  await page.getByRole('button', { name: 'Sign in with GitHub' }).click()
+  await expect(page).toHaveURL('http://server.test/auth/github')
+})
+
 test('a sign-in that did not work explains itself', async ({ page }) => {
   await play(page)
   await page.goto('/#auth-error=expired')
