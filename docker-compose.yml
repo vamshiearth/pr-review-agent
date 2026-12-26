@@ -1,5 +1,31 @@
-
 services:
-  db: { image: pgvector/pgvector:pg16, environment: { POSTGRES_DB: pragent, POSTGRES_USER: pragent, POSTGRES_PASSWORD: pragent }, ports: ["5432:5432"] }
-  backend: { build: ./backend, environment: { DATABASE_URL: "jdbc:postgresql://db:5432/pragent", DATABASE_USERNAME: pragent, DATABASE_PASSWORD: pragent }, ports: ["8080:8080"], depends_on: [db] }
-  frontend: { build: ./frontend, ports: ["5173:80"], depends_on: [backend] }
+  db:
+    image: pgvector/pgvector:pg16
+    environment: { POSTGRES_DB: pragent, POSTGRES_USER: pragent, POSTGRES_PASSWORD: pragent }
+    ports: ["127.0.0.1:${DB_PORT:-5432}:5432"]
+    volumes: ["pgdata:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U pragent -d pragent"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build: ./backend
+    # Optional settings such as LLM_API_KEY and the GitHub App keys come from .env.
+    env_file: [{ path: .env, required: false }]
+    environment:
+      DATABASE_URL: "jdbc:postgresql://db:5432/pragent"
+      DATABASE_USERNAME: pragent
+      DATABASE_PASSWORD: pragent
+      PORT: "8080"
+    ports: ["127.0.0.1:${PORT:-8080}:8080"]
+    depends_on: { db: { condition: service_healthy } }
+
+  frontend:
+    build: ./frontend
+    ports: ["127.0.0.1:${WEB_PORT:-5173}:80"]
+    depends_on: [backend]
+
+volumes:
+  pgdata:

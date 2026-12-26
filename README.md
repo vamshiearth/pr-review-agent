@@ -55,13 +55,15 @@ honestly in code and docs — no claim of semantic search while sampling is acti
 React/TypeScript with **GitHub OAuth sign-in**, installations and repos,
 review list with severity filters, finding detail, per-severity stats.
 
-## Run locally
-```bash
-cp .env.example .env   # fill what you have; empty LLM key = RULES mode
-docker compose up db   # or any local Postgres
-cd backend && mvn spring-boot:run
-cd frontend && npm install && npm run dev
-```
+## Run locally in VS Code
+
+You need Docker Desktop, Python 3, Node.js 20 and, to set breakpoints, Java 21 or newer. Open the folder in VS Code, then:
+
+1. **Terminal > Run Task > 1. Set up (once)** writes `.env`, installs the packages and starts everything on [http://localhost:5174](http://localhost:5174/).
+2. **Run and Debug > Start everything** runs the backend and the website from your code, with breakpoints, on the same address.
+3. **Terminal > Run Task > 2. Check everything before a push** runs the same tests as CI, on a database of their own.
+
+`python scripts/dev.py --help` lists the same commands for a terminal. A new local dashboard is empty: reviews arrive through GitHub webhooks, which need the GitHub App keys in `.env` and an address GitHub can reach. An empty `LLM_API_KEY` means RULES mode.
 
 ## Tests
 Run `mvn test` in `backend` with Java 21. The tests include an HTTP provider

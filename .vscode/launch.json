@@ -1,0 +1,27 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Backend (Java, port 8085)",
+      "type": "java",
+      "request": "launch",
+      "mainClass": "com.vamshi.pragent.PrAgentApplication",
+      "envFile": "${workspaceFolder}/.env"
+    },
+    {
+      "name": "Website (port 5174)",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "npm run dev",
+      "cwd": "${workspaceFolder}/frontend"
+    }
+  ],
+  "compounds": [
+    {
+      "name": "Start everything",
+      "configurations": ["Backend (Java, port 8085)", "Website (port 5174)"],
+      "preLaunchTask": "Start only the database",
+      "stopAll": true
+    }
+  ]
+}
