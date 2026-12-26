@@ -73,13 +73,14 @@ public class ReviewDispatcher {
     var staleBefore = now.minus(QUIET);
     for (ReviewJob job : jobs.findAbandoned(UNFINISHED, staleBefore)) {
       if (held.contains(job.id) || jobs.claimAbandoned(job.id, UNFINISHED, staleBefore, now) == 0) continue;
-      String stop = reasonToStop(job, now);
+      boolean replaced = !Objects.equals(job.headSha, job.pullRequest.headSha);
+      String stop = replaced ? "A newer push took its place" : reasonToStop(job, now);
       if (stop == null) {
         log.info("review_recovered job={} attempts={}", job.id, job.attempts);
         dispatch(job.id);
       } else {
         log.warn("review_abandoned job={} reason={}", job.id, stop);
-        job.status = JobStatus.FAILED;
+        job.status = replaced ? JobStatus.REPLACED : JobStatus.FAILED;
         job.errorMessage = stop;
         job.finishedAt = now;
         jobs.save(job);
@@ -89,7 +90,6 @@ public class ReviewDispatcher {
 
   private static String reasonToStop(ReviewJob job, Instant now) {
     if (job.createdAt.isBefore(now.minus(TOO_OLD))) return "Interrupted, and too old to resume";
-    if (!Objects.equals(job.headSha, job.pullRequest.headSha)) return "Interrupted, then replaced by a newer commit";
     if (job.attempts >= MAX_ATTEMPTS) return "Interrupted " + job.attempts + " times";
     return null;
   }

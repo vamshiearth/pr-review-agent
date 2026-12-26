@@ -43,9 +43,10 @@ class ReviewRecoveryTest {
   @MockBean GitHubClient gh;
 
   private PullRequestRecord pr;
+  private int number = 6;
 
   @BeforeEach void seed() throws Exception {
-    findings.deleteAll(); jobs.deleteAll(); pullRequests.deleteAll(); repositories.deleteAll(); installations.deleteAll();
+    number = 6; findings.deleteAll(); jobs.deleteAll(); pullRequests.deleteAll(); repositories.deleteAll(); installations.deleteAll();
     var installation = new Installation();
     installation.githubInstallationId = 42L; installation.accountLogin = "owner";
     installations.save(installation);
@@ -53,7 +54,7 @@ class ReviewRecoveryTest {
     repo.installation = installation; repo.githubRepoId = 43L; repo.fullName = "owner/repo";
     repositories.save(repo);
     pr = new PullRequestRecord();
-    pr.repository = repo; pr.githubPrNumber = 7; pr.headSha = "abc123"; pr.baseBranch = "main";
+    pr.repository = repo; pr.githubPrNumber = 6; pr.headSha = "abc123"; pr.baseBranch = "main";
     pullRequests.save(pr);
     when(gh.fetchDiff(anyLong(), anyString(), anyInt())).thenReturn(DIFF);
     when(gh.findReview(anyLong(), anyString(), anyInt(), anyString())).thenReturn(null);
@@ -83,7 +84,7 @@ class ReviewRecoveryTest {
   @Test void reviewPostedJustBeforeTheInterruptionIsNotPostedAgain() throws Exception {
     Long id = job(JobStatus.RUNNING, 1, "abc123");
     goQuiet(id);
-    when(gh.findReview(42L, "owner/repo", 7, "<!-- pr-review-agent job " + id + " -->")).thenReturn(77L);
+    when(gh.findReview(42L, "owner/repo", 8, "<!-- pr-review-agent job " + id + " -->")).thenReturn(77L);
 
     dispatcher.recover();
 
@@ -112,7 +113,9 @@ class ReviewRecoveryTest {
     dispatcher.recover();
 
     assertFailed(old, "Interrupted, and too old to resume");
-    assertFailed(replaced, "Interrupted, then replaced by a newer commit");
+    var row2 = jobs.findById(replaced).orElseThrow();
+    assertEquals(JobStatus.REPLACED, row2.status);
+    assertEquals("A newer push took its place", row2.errorMessage);
     assertFailed(repeated, "Interrupted 3 times");
     verifyNoInteractions(gh);
   }
@@ -139,6 +142,9 @@ class ReviewRecoveryTest {
   }
 
   private Long job(JobStatus status, int attempts, String sha) {
+    var pr = new PullRequestRecord();
+    pr.repository = this.pr.repository; pr.githubPrNumber = ++number; pr.headSha = this.pr.headSha; pr.baseBranch = "main";
+    pullRequests.save(pr);
     var job = new ReviewJob();
     job.pullRequest = pr; job.headSha = sha; job.status = status; job.attempts = attempts;
     return jobs.save(job).id;

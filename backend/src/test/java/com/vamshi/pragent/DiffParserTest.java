@@ -1,15 +1,48 @@
-
 package com.vamshi.pragent;
-import com.vamshi.pragent.diff.DiffParser; import org.junit.jupiter.api.Test; import static org.junit.jupiter.api.Assertions.*;
+
+import com.vamshi.pragent.diff.DiffParser;
+import org.junit.jupiter.api.Test;
+
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
 class DiffParserTest {
-  String diff = "diff --git a/src/A.java b/src/A.java\n--- a/src/A.java\n+++ b/src/A.java\n@@ -1,3 +1,4 @@\n class A {\n+  String password = \"hunter2\";\n   int x;\n-  int y;\n+  void m() {}\n }\n";
-  @Test void mapsAddedLinesToNewLineNumbers(){ var files=new DiffParser().parse(diff);
-    assertEquals(1, files.size()); assertEquals("src/A.java", files.get(0).path());
-    assertEquals(2, files.get(0).addedLines().size());
-    assertEquals(2, files.get(0).addedLines().get(0).newLine());
-    assertEquals(4, files.get(0).addedLines().get(1).newLine()); }
-  @Test void skipsLockAndBinaryFiles(){ var p=new DiffParser();
-    assertFalse(p.isReviewable("package-lock.json")); assertFalse(p.isReviewable("app.min.js")); assertFalse(p.isReviewable("logo.png"));
-    assertTrue(p.isReviewable("src/Main.java")); }
-  @Test void emptyDiffParsesToNothing(){ assertTrue(new DiffParser().parse("").isEmpty()); }
+  private final DiffParser parser = new DiffParser();
+
+  @Test void addedLinesGetTheirNumberInTheNewVersion() {
+    var file = parser.parse("""
+        diff --git a/src/A.java b/src/A.java
+        --- a/src/A.java
+        +++ b/src/A.java
+        @@ -1,3 +1,4 @@
+         class A {
+        +  String password = "hunter2";
+           int x;
+        -  int y;
+        +  void m() {}
+         }
+        """).getFirst();
+    assertEquals("src/A.java", file.path());
+    assertEquals(List.of(2, 4), file.addedLines().stream().map(DiffParser.DiffLine::newLine).toList());
+    assertEquals(5, file.newSide().size());
+  }
+
+  @Test void aLineThatLooksLikeAHeaderStaysALine() {
+    var files = parser.parse("diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1,2 @@\n+++ b/other\n a\n");
+    assertEquals(1, files.size());
+    assertEquals("++ b/other", files.getFirst().addedLines().getFirst().content());
+  }
+
+  @Test void namesWithSpecialLettersAreRead() {
+    assertEquals("café.java", parser.parse("diff --git \"a/caf\\303\\251.java\" \"b/caf\\303\\251.java\"\n+++ \"b/caf\\303\\251.java\"\n@@ -0,0 +1 @@\n+a\n").getFirst().path());
+  }
+
+  @Test void lockFilesPicturesAndGeneratedCodeAreSkipped() {
+    for (String path : List.of("package-lock.json", "web/pnpm-lock.yaml", "app.min.js", "logo.png", "icon.svg", "src/generated/A.java", "Cargo.lock"))
+      assertFalse(parser.isReviewable(path), path);
+    for (String path : List.of("src/Main.java", "docs/vendors.md", "map.ts")) assertTrue(parser.isReviewable(path), path);
+  }
+
+  @Test void nothingIsNothing() { assertTrue(parser.parse("").isEmpty()); }
 }

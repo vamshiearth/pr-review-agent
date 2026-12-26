@@ -15,13 +15,11 @@ pragent:
     private-key-pem: ""
     webhook-secret: "test-secret"
     api-base: "https://api.github.com"
+    install-url: "https://github.com/apps/test/installations/new"
   llm:
     api-key: ""
     base-url: "https://api.openai.com/v1"
     model: "gpt-4o-mini"
-  embedding:
-    enabled: false
-    model: "text-embedding-3-small"
   review:
     max-file-chars: 12000
     max-files: 50
