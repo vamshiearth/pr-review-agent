@@ -1,0 +1,160 @@
+name: Cloudflare
+
+# Builds the site and the container, tries them against a database set up like Supabase,
+# then deploys. Until the repository secrets are added it stops after the test.
+on:
+  push:
+    branches: [cloudflare]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Test and Deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci_super
+          POSTGRES_DB: postgres
+          POSTGRES_PASSWORD: ci-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci_super -d postgres"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            frontend/package-lock.json
+            cloudflare/package-lock.json
+
+      - name: Build the website
+        working-directory: frontend
+        run: npm ci && npm run build
+
+      - name: Check the Worker
+        working-directory: cloudflare
+        run: npm ci && npm run check
+
+      - name: Build the container
+        run: |
+          docker build -t pr-review-agent-api:cloudflare backend
+          docker build -t api:test cloudflare
+
+      # ---------- test ----------
+      - name: Prepare a database that looks like Supabase
+        env:
+          ADMIN_DATABASE_URL: postgresql://postgres:ci-only@localhost:5432/postgres
+          APP_DB_PASSWORD: ci-only
+          DEMO_PASSWORD: ci-only-demo
+        run: |
+          # On Supabase the admin login is not a superuser, and an auth.users table already exists
+          psql postgresql://ci_super:ci-only@localhost:5432/postgres -v ON_ERROR_STOP=1 -q <<'SQL'
+          CREATE ROLE postgres LOGIN CREATEROLE CREATEDB PASSWORD 'ci-only';
+          ALTER DATABASE postgres OWNER TO postgres;
+          CREATE SCHEMA auth;
+          CREATE TABLE auth.users (id uuid PRIMARY KEY, email text);
+          CREATE SCHEMA extensions;
+          GRANT USAGE, CREATE ON SCHEMA extensions TO postgres;
+          CREATE EXTENSION pgcrypto SCHEMA extensions;
+          SQL
+          cloudflare/db/prepare-db.sh
+
+      - name: Start the container with the size it gets on Cloudflare
+        run: |
+          docker run -d --name api --network host --cpus 0.25 --memory 1g \
+            -e DATABASE_URL=jdbc:postgresql://localhost:5432/postgres \
+            -e DATABASE_USERNAME=pragent_app -e DATABASE_PASSWORD=ci-only \
+            -e GITHUB_WEBHOOK_SECRET=ci-only -e GITHUB_OAUTH_CLIENT_ID=ci-only -e GITHUB_OAUTH_CLIENT_SECRET=ci-only \
+            -e OAUTH_API_BASE=https://pr-review-agent.example.workers.dev \
+            -e FRONTEND_URL=https://pr-review-agent.example.workers.dev \
+            api:test
+          start=$SECONDS
+          until curl -fsS -o /dev/null http://localhost:8080/api/health 2> /dev/null; do
+            [ "$(docker inspect -f '{{.State.Running}}' api)" = true ] || { echo 'The container stopped'; exit 1; }
+            [ $((SECONDS - start)) -lt 170 ] || { echo 'Not ready after 170 seconds. The Worker waits 180.'; exit 1; }
+            sleep 1
+          done
+          echo "Ready after $((SECONDS - start)) seconds" | tee -a "$GITHUB_STEP_SUMMARY"
+          docker stats --no-stream api
+
+      - name: Try it
+        run: |
+          site=http://localhost:8080
+          curl -fsS "$site/api/stats"; echo
+          curl -fsS "$site/api/reviews"; echo
+          # Sign-in must come back to the new address
+          curl -sS -o /dev/null -w "%{redirect_url}\n" "$site/auth/github" | grep "pr-review-agent.example.workers.dev"
+          # A signed webhook is accepted once, and an unsigned one is not
+          body='{"action":"ping"}'
+          signature="sha256=$(printf "%s" "$body" | openssl dgst -sha256 -hmac ci-only | awk "{print \$2}")"
+          send() {
+            curl -s -w " %{http_code}\n" -X POST "$site/webhooks/github" -H "Content-Type: application/json" \
+              -H "X-GitHub-Event: ping" -H "X-GitHub-Delivery: ci-1" -H "X-Hub-Signature-256: $1" -d "$body"
+          }
+          send "$signature" | grep "queued 202"
+          send "$signature" | grep "duplicate delivery ignored 202"
+          send "sha256=wrong" | grep " 401"
+          [ "$(psql postgresql://pragent_app:ci-only@localhost:5432/postgres -At -c "SELECT count(*) FROM pragent.webhook_deliveries")" = 1 ]
+
+      - name: Show the container log
+        if: failure()
+        run: docker logs --tail 200 api || true
+
+      - name: Stop the test container
+        if: always()
+        run: docker rm -f api || true
+
+      # ---------- deploy ----------
+      - name: Look for the secrets
+        id: secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          missing=''
+          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID SUPABASE_DB_URL; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::notice title=Tested, not deployed::Add these repository secrets, then run this again:$missing"
+            echo "### Tested, not deployed. Missing secrets:$missing" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Deploy
+        if: steps.secrets.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          # From the GitHub App made for this deployment, see cloudflare/README.md
+          APP_ID: ${{ secrets.APP_ID }}
+          APP_PRIVATE_KEY_PEM: ${{ secrets.APP_PRIVATE_KEY_PEM }}
+          APP_WEBHOOK_SECRET: ${{ secrets.APP_WEBHOOK_SECRET }}
+          APP_CLIENT_ID: ${{ secrets.APP_CLIENT_ID }}
+          APP_CLIENT_SECRET: ${{ secrets.APP_CLIENT_SECRET }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
+          LLM_MODEL: ${{ secrets.LLM_MODEL }}
+        run: cloudflare/deploy.sh
