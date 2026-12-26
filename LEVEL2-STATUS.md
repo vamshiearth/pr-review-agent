@@ -10,7 +10,7 @@
 - ✅ **Repo learning (pgvector-ready)** — `repo_chunks` schema + chunking indexer + `EmbeddingService` interface; Flyway migration enables pgvector when available and continues without it. **Active mode today: file-sampling / keyword retrieval fallback** (`PatternRetriever`), cited in findings. Vector column DDL is documented in `V1__init.sql`, not yet applied anywhere.
 - ✅ **Custom rules** — `.pr-agent.yaml` parsed from the target repo (ignored_paths globs, severity_overrides, disabled_checks, min_severity); example at repo root.
 - ✅ **Re-review on push** — `synchronize` (and `reopened`) create a fresh job.
-- ✅ **Dashboard** — React/TypeScript: installations/repos, review list, severity filters, finding detail, per-repo/per-severity stats via `/api/stats`.
+- ✅ **Dashboard** — React/TypeScript: installations/repos, review list, severity filters, finding detail, per-repo/per-severity stats via `/api/insights`.
 - ✅ **Stack** — Java 21 / Spring Boot 3.3.5, PostgreSQL + Flyway, React 18 / TypeScript / Vite. `.env.example` placeholders only; no secrets committed.
 
 ## Verification (real results, Dec 12, 2026)

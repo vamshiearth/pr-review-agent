@@ -99,7 +99,7 @@ jobs:
       - name: Try it
         run: |
           site=http://localhost:8080
-          curl -fsS "$site/api/stats"; echo
+          curl -fsS "$site/api/status"; echo
           curl -fsS "$site/api/reviews"; echo
           # Sign-in must come back to the new address
           curl -sS -o /dev/null -w "%{redirect_url}\n" "$site/auth/github" | grep "pr-review-agent.example.workers.dev"
