@@ -30,8 +30,8 @@
 .site .slip h2 { font: 700 23px/1.22 var(--print); letter-spacing: -.055em; }
 .slip p { margin-top: 12px; }
 .film-light { position: sticky; top: 0; height: 100vh; height: 100svh; margin-top: -100vh; margin-top: -100svh; background: var(--paper); opacity: 0; pointer-events: none; }
-/* The same line between tall and wide as in desk.ts */
-@media (max-aspect-ratio: 9/10) {
+/* desk.ts asks the same question, so that the words and the picture agree */
+@media (max-aspect-ratio: 1/1) {
   .film { height: 640vh; }
   .opening { top: 88px; translate: none; width: auto; right: var(--gutter); }
   .opening h1 { font-size: clamp(33px, 9.6vw, 62px); }
@@ -41,9 +41,9 @@
   .site .slip h2 { font-size: 20px; }
 }
 
-@media (min-aspect-ratio: 9/10) { .opening p { max-width: min(30em, 40vw); } .opening .actions { max-width: none; } }
+@media (min-aspect-ratio: 1001/1000) { .opening p { max-width: min(30em, 40vw); } .opening .actions { max-width: none; } }
 @media (max-height: 460px) { .site .opening { top: 58%; } }
-@media (min-aspect-ratio: 9/10) and (max-width: 1000px) {
+@media (min-aspect-ratio: 1001/1000) and (max-width: 1000px) {
   .opening h1 { font-size: clamp(26px, 4.8vw, 44px); }
   .opening p { margin-top: 14px; font-size: 16px; line-height: 1.45; }
   .opening .actions { margin-top: 18px; }

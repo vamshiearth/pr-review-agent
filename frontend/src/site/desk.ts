@@ -384,6 +384,7 @@ export async function buildDesk(stage: HTMLElement, calm: boolean, left: AbortSi
   let width = 0
   let height = 0
   let quality = Math.min(2, window.devicePixelRatio)
+  const tallWindow = window.matchMedia('(max-aspect-ratio: 1/1)')
   const resize = () => {
     width = stage.clientWidth
     height = stage.clientHeight
@@ -402,7 +403,7 @@ export async function buildDesk(stage: HTMLElement, calm: boolean, left: AbortSi
   const target = new Vector3()
 
   function draw(p: number, seconds: number, lookX: number, lookY: number) {
-    const tall = width / height < 0.9
+    const tall = tallWindow.matches
     shared.time.value = seconds
 
     // The new version comes in from the right and lands on the old one.
