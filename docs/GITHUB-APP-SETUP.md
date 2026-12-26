@@ -7,10 +7,10 @@ the GitHub UI, and the private key must never pass through chat.
 GitHub → Settings → Developer settings → GitHub Apps → **New GitHub App**
 
 - **Name:** `vamshi-pr-review-agent` (must be globally unique — add a suffix if taken)
-- **Homepage URL:** `https://vamshikasarla.netlify.app` (update after deploy)
+- **Homepage URL:** `https://pr-review-agent.vamshiboston.workers.dev`
 - **Webhook URL:** `https://<backend-host>/webhooks/github` (fill in after the Render deploy; use a placeholder URL to save, then edit)
 - **Webhook secret:** generate a long random string, save it — this becomes `GITHUB_WEBHOOK_SECRET`
-- **Permissions (Repository):** Pull requests = Read & write · Contents = Read-only · Metadata = Read-only (auto) · Checks = Read & write (optional)
+- **Permissions (Repository):** Pull requests = Read & write · Contents = Read-only · Metadata = Read-only (auto)
 - **Subscribe to events:** ☑ Pull request · ☑ Installation target / app install events are delivered automatically
 - **Where can this App be installed?** Only on this account (start private; public later if wanted)
 
@@ -28,7 +28,14 @@ newlines are handled). Never commit it, never send it in chat.
 App page → **Install App** → choose DealFlow / CloudPilot (or a test repo) →
 select repositories → Install. Opening a PR then triggers a review.
 
-## 5. LLM key (for AI mode, optional but recommended)
-Create a key with your chosen provider (OpenAI-compatible API shape) and set
-`LLM_API_KEY` (+ `LLM_MODEL` / `LLM_BASE_URL` if not OpenAI) on Render.
-Without it the product still works in honestly-labelled RULES mode.
+## 5. The key for Claude
+Create a key on https://platform.claude.com under **API keys** and add some credit. The API is paid per use and is
+separate from a Claude subscription. Set it as `ANTHROPIC_API_KEY` on the server, and never in chat or in Git.
+
+A key for Gemini, or for another provider with the OpenAI protocol, goes into `LLM_API_KEY` with `LLM_BASE_URL` and
+`LLM_MODEL`. It is the backup. Without any key, fixed checks read every file.
+
+## 6. Signing in (optional)
+Create an **OAuth app** (Settings → Developer settings → OAuth Apps) with the callback `https://<backend-host>/auth/callback`.
+Set `GITHUB_OAUTH_CLIENT_ID`, `GITHUB_OAUTH_CLIENT_SECRET`, `OAUTH_API_BASE` (the address in the callback) and
+`FRONTEND_URL` (the website people come back to).

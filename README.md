@@ -1,78 +1,65 @@
 # PR Review Agent
 
-An **installable GitHub App** that reviews pull requests like a senior engineer:
-inline comments anchored to the exact changed lines, a risk-scored PR summary,
-repo-pattern context retrieved from the codebase itself, and per-repo custom
-rules — built with Java 21 / Spring Boot, PostgreSQL, and React/TypeScript.
+A GitHub App that reads every pull request, comments on the exact lines that will cause trouble,
+and says how risky the change is. It gives advice. It never approves, blocks or merges.
 
-By [Vamshi Kasarla](https://vamshikasarla.netlify.app) · DealFlow · CloudPilot
+**Website:** https://pr-review-agent.vamshiboston.workers.dev ·
+**A real review:** [CloudPilot #4](https://github.com/vamshiearth/CloudPilot/pull/4) ·
+**Add it:** [GitHub App](https://github.com/apps/vamshi-pr-review-agent/installations/new)
 
-## Live
+The free server sleeps when nobody uses it, so the first page can take about a minute.
 
-- **App:** https://vamshi-pr-review-agent.netlify.app
-- **API:** https://pr-review-agent-api-0b1j.onrender.com
-- Free-tier services sleep when idle, so the first request after a quiet
-  period can take about a minute to wake.
+## What happens to a pull request
 
-## How it works
-1. Install the GitHub App on a repo (see `docs/GITHUB-APP-SETUP.md`).
-2. Open / update a PR → GitHub sends a signed webhook (`opened`, `synchronize`, `reopened`).
-3. The receiver verifies `X-Hub-Signature-256`, dedupes by delivery ID, stores a job, returns 202.
-4. Async pipeline: fetch diff → split by file, skip lock/generated/binary files → apply the repo's
-   `.pr-agent.yaml` (ignored paths, severity overrides, disabled checks, min severity) →
-   per-file review → store findings → post **one** GitHub review with inline comments
-   (GitHub *suggestion* blocks where a fix is known) and a summary with a transparent risk score.
-5. `synchronize` pushes trigger a fresh re-review automatically.
-6. A review cut off by a restart or a sleeping host is picked up again within a few minutes and
-   posted once. See [interrupted reviews](docs/REVIEW-RELIABILITY.md#interrupted-reviews).
+1. GitHub sends a signed message when a pull request is opened or gets new commits. The server checks the
+   signature, saves the job and answers right away. A delivery that comes twice counts once.
+2. The changes are split by file. Lock files, generated files, pictures and what the team ignores are left out.
+3. Claude reads up to ten files per request and answers in a fixed format. If Claude can't answer, Gemini is asked.
+   If nobody can, fixed checks read the files. **Every review says who read what**, and no file goes unread.
+4. The findings become comments on their lines, with a one-line fix where there is one, and a risk from 0 to 100:
+   25 for a blocker, 10 for a warning, 3 for a nit.
+5. A new push is read again. What was fixed is ticked off, and what was said before is not said twice.
+   A push that comes during a review replaces it.
 
-## Review modes and coverage
+A review that a restart interrupts goes on by itself. [How it stays reliable](docs/REVIEW-RELIABILITY.md) has the details.
 
-The GitHub summary and dashboard show the fraction of analyzed files that
-received a valid model response. An empty JSON array is a valid review with
-zero findings. Invalid responses trigger static checks for the affected file.
+## House rules
 
-| Mode | Meaning |
-| --- | --- |
-| LLM | Every analyzed file received a valid model response. |
-| MIXED | Some files used the model and others used static checks. |
-| RULES | No file received a valid model response. The summary distinguishes disabled AI, fallback, and an empty review. |
+A file named `.pr-agent.yaml` in the top folder of a repository decides what counts. The
+[rules page](https://pr-review-agent.vamshiboston.workers.dev/#/rules) writes it for you.
 
-Open a dashboard review for stage timings, per-file results, attempts and
-sanitized fallback reasons. Older jobs retain their original labels with
-unknown coverage. See [review operations and benchmarks](docs/REVIEW-RELIABILITY.md)
-for provider limits, migration details and local measurements.
+```yaml
+min_severity: WARNING          # BLOCKER, WARNING or NIT
+disabled_checks: [STYLE]
+severity_overrides:
+  MISSING_TEST: WARNING
+ignored_paths:
+  - "db/migration/**"
+guidelines:                    # for the AI, in your own words
+  - Money is always BigDecimal
+learn_from_repo: true          # keeps short pieces of your code, to compare new code with
+```
 
-## Repo learning
-Chunks of the repo are indexed into PostgreSQL (`repo_chunks`). The schema is
-**pgvector-ready**: on servers with the extension (Neon does), add the vector
-column per the note in `V1__init.sql` and enable `EMBEDDING_ENABLED=true`.
-Until then retrieval uses a **file-sampling / keyword fallback** over the same
-chunks, and findings cite retrieved pattern context. Both modes are labelled
-honestly in code and docs — no claim of semantic search while sampling is active.
+A line that can't be used is named in the review and on the website.
 
-## Dashboard
-React/TypeScript with **GitHub OAuth sign-in**, installations and repos,
-review list with severity filters, finding detail, per-severity stats.
+## How it is built
 
-## Run locally in VS Code
+- **`backend/`** Java 21, Spring Boot, PostgreSQL with Flyway. Start reading at `WebhookController`, then `ReviewService`.
+- **`frontend/`** React, TypeScript, three.js. `src/site` is the website, `src/app` the screens behind it, and
+  `src/review` what both share. The fixed checks exist twice, in `RulesEngine.java` and in `src/review/checks.ts`, so
+  the website can review code while you type. Both have to pass the same cases in `checks.json`.
+- **Privacy:** a private repository is only visible to signed-in people who can open it on GitHub. Logs never hold
+  code, prompts or keys. The server keeps the remarks, not the files.
 
-You need Docker Desktop, Python 3, Node.js 20 and, to set breakpoints, Java 21 or newer. Open the folder in VS Code, then:
+## Run it in VS Code
 
-1. **Terminal > Run Task > 1. Set up (once)** writes `.env`, installs the packages and starts everything on [http://localhost:5174](http://localhost:5174/).
-2. **Run and Debug > Start everything** runs the backend and the website from your code, with breakpoints, on the same address.
-3. **Terminal > Run Task > 2. Check everything before a push** runs the same tests as CI, on a database of their own.
+You need Docker Desktop, Python 3 and Node.js 22. For breakpoints in the backend, also Java 21. Open the folder, then:
 
-`python scripts/dev.py --help` lists the same commands for a terminal. A new local dashboard is empty: reviews arrive through GitHub webhooks, which need the GitHub App keys in `.env` and an address GitHub can reach. An empty `LLM_API_KEY` means RULES mode.
+1. **Terminal > Run Task > 1. Set up (once)** writes `.env`, installs the packages and starts everything on http://localhost:5174.
+2. **Run and Debug > Start everything** runs both parts from your code, with breakpoints, on the same address.
+3. **Terminal > Run Task > 2. Check everything before a push** runs the tests that GitHub runs, on a database of their own.
 
-## Tests
-Run `mvn test` in `backend` with Java 21. The tests include an HTTP provider
-fixture, concurrency and fallback checks, plus scoped Spring/H2 dashboard tests.
-CI repeats the recovery tests on PostgreSQL with the real Flyway migrations. To do
-the same locally, set `PRAGENT_TEST_DATABASE_URL`, `PRAGENT_TEST_DATABASE_USERNAME`
-and `PRAGENT_TEST_DATABASE_PASSWORD` to a throwaway database.
-Run `npm ci && npm test && npm run build` in `frontend`.
+A new installation is empty and shows examples. Reviews need the keys of a GitHub App in `.env` and an address that
+GitHub can reach: [setting up the app](docs/GITHUB-APP-SETUP.md).
 
-## Honesty notes
-- Findings are advisory; they do not replace human review, and review quality in LLM mode is model-dependent.
-- Deployed and live (links above); the GitHub App is registered and installed on the owner's CloudPilot and DealFlow repositories.
+By [Vamshi Kasarla](https://vamshiclaude-portfolio.vamshiboston.workers.dev)

@@ -44,8 +44,8 @@ def npm(*arguments) -> None:
     if not program:
         raise SystemExit("Node.js was not found. Install it from https://nodejs.org and try again.")
     version = subprocess.run(["node", "--version"], capture_output=True, text=True).stdout.strip()
-    if tuple(int(n) for n in re.findall(r"\d+", version)[:2]) < (20, 0):
-        raise SystemExit(f"Node.js {version} is too old for this project. Install version 20 or newer.")
+    if tuple(int(n) for n in re.findall(r"\d+", version)[:2]) < (20, 19):
+        raise SystemExit(f"Node.js {version} is too old for this project. Install version 22 or newer.")
     run(program, *arguments, cwd=ROOT / "frontend")
 
 
@@ -77,7 +77,7 @@ def start(_=None) -> int:
     # Through the website's address, so this covers the website, the backend and the database.
     website = f"http://127.0.0.1:{settings().get('WEB_PORT', '5173')}"
     answers(f"{website}/api/health")
-    print("\nThe dashboard answers:", json.dumps(answers(f"{website}/api/stats")))
+    print("\nThe server answers:", json.dumps(answers(f"{website}/api/status")))
     print("PR Review Agent is running on", website.replace("127.0.0.1", "localhost"))
     return 0
 
@@ -127,6 +127,7 @@ def check_backend() -> None:
 
 
 def check_web() -> None:
+    npm("run", "lint")
     npm("test")
     npm("run", "build")
 
